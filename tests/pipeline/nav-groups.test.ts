@@ -2,6 +2,8 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
+const router = vi.hoisted(() => ({ prefetch: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("../../src/components/layout/shell-chrome.module.css", () => ({ default: {} }));
 import { NavGroups } from "../../src/components/layout/nav-groups";
 import { NAV_GROUPS } from "../../src/components/layout/nav-config";
@@ -16,6 +18,7 @@ import {
 
 afterEach(() => {
   window.localStorage.removeItem(NAV_GROUPS_STORAGE_KEY);
+  router.prefetch.mockClear();
 });
 
 it("NAV_GROUPS lists every shell href exactly once", () => {
@@ -97,6 +100,12 @@ it("NavGroups expands the active group and toggles another group", async () => {
     const notifications = [...container.querySelectorAll("a")].find((a) => a.getAttribute("href") === "/notifications");
     const unread = [...(notifications?.querySelectorAll("span") ?? [])].find((node) => node.textContent === "2");
     expect(unread?.textContent).toBe("2");
+    expect(router.prefetch).not.toHaveBeenCalled();
+    await act(async () => { notifications!.dispatchEvent(new FocusEvent("focusin", { bubbles: true })); });
+    expect(router.prefetch).toHaveBeenCalledWith("/notifications");
+    const admin = [...container.querySelectorAll("a")].find((a) => a.getAttribute("href") === "/admin/users")!;
+    await act(async () => { admin.dispatchEvent(new FocusEvent("focusin", { bubbles: true })); });
+    expect(router.prefetch).not.toHaveBeenCalledWith("/admin/users");
     const sourcesButton = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("แหล่งข้อมูล"));
     expect(sourcesButton).toBeTruthy();
     expect(sourcesButton!.disabled).toBe(false);

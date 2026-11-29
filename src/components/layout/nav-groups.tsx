@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ChevronDown, Database, MessageSquareText, Radar, Workflow } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -16,10 +17,10 @@ import styles from "./shell-chrome.module.css";
 
 const groupIcons = { sources: Database, leads: Radar, messages: MessageSquareText, automation: Workflow } as const;
 
-function NavLink({ item, pathname, unread, onNavigate }: { item: NavItem; pathname: string; unread: number; onNavigate?: () => void }) {
+function NavLink({ item, pathname, unread, onNavigate, onIntent }: { item: NavItem; pathname: string; unread: number; onNavigate?: () => void; onIntent: (href: string) => void }) {
   const Icon = item.icon;
   const active = isNavItemActive(pathname, item.href);
-  return <Link href={item.href} onClick={onNavigate} aria-current={active ? "page" : undefined}
+  return <Link href={item.href} prefetch={false} onMouseEnter={() => onIntent(item.href)} onFocus={() => onIntent(item.href)} onClick={onNavigate} aria-current={active ? "page" : undefined}
     className={cn(styles.navLink, active && styles.navLinkActive)}>
     <Icon size={17} aria-hidden="true" /><span className={styles.navLinkText}>{item.label}</span>
     {item.href === "/notifications" && unread > 0 ? <span className={styles.unreadCount}>{unread}</span> : null}
@@ -35,7 +36,12 @@ export function NavGroups({
   unread: number;
   onNavigate?: () => void;
 }) {
+  const router = useRouter();
   const [stored, setStored] = useState(() => readGroupOpenState(null));
+  const prefetchOnIntent = (href: string) => {
+    // Identity pages carry current server data and must be fetched after edits.
+    if (!href.startsWith("/admin/")) router.prefetch(href);
+  };
 
   useEffect(() => {
     setStored(readGroupOpenState());
@@ -54,11 +60,11 @@ export function NavGroups({
     <div className={styles.navGroups}>
       {NAV_GROUPS.map((group) => {
         if (group.id === "start") return <section key={group.id} className={styles.quickLinks} aria-label="ทางลัด">
-          {group.items.map(item => <NavLink key={item.href} item={item} pathname={pathname} unread={unread} onNavigate={onNavigate} />)}
+          {group.items.map(item => <NavLink key={item.href} item={item} pathname={pathname} unread={unread} onNavigate={onNavigate} onIntent={prefetchOnIntent} />)}
         </section>;
         if (group.id === "system" || group.id === "reports") return <section key={group.id} className={styles.navSection} aria-label={group.label}>
           <h2 className={styles.sectionLabel}>{group.label}</h2>
-          <div className={styles.sectionLinks}>{group.items.map(item => <NavLink key={item.href} item={item} pathname={pathname} unread={unread} onNavigate={onNavigate} />)}</div>
+          <div className={styles.sectionLinks}>{group.items.map(item => <NavLink key={item.href} item={item} pathname={pathname} unread={unread} onNavigate={onNavigate} onIntent={prefetchOnIntent} />)}</div>
         </section>;
         const open = resolveGroupOpen(group.id, pathname, stored);
         const lockedOpen = groupIdForPath(pathname) === group.id;
@@ -79,7 +85,7 @@ export function NavGroups({
             </button>
             {open ? (
               <div className={styles.groupLinks}>
-                {group.items.map(item => <NavLink key={item.href} item={item} pathname={pathname} unread={unread} onNavigate={onNavigate} />)}
+                {group.items.map(item => <NavLink key={item.href} item={item} pathname={pathname} unread={unread} onNavigate={onNavigate} onIntent={prefetchOnIntent} />)}
               </div>
             ) : null}
           </section>

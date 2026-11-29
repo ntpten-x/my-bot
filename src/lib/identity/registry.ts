@@ -96,36 +96,56 @@ async function asLegacyAdmin<T>(ownerId: string, work: (tx: Tx, state: Awaited<R
   });
 }
 
-export function listIdentityAdmin(ownerId: string, query = "", page = 1, filters: { roleId?: string; status?: "pending" | "active" | "suspended" } = {}) {
-  return asLegacyAdmin(ownerId, async (tx, state) => {
-    const where: Prisma.AppUserWhereInput = {
-      ...(query ? { OR: [{ email: { contains: query, mode: "insensitive" as const } }, { displayName: { contains: query, mode: "insensitive" as const } }] } : {}),
-      ...(filters.roleId ? { roleId: filters.roleId } : {}),
-      ...(filters.status ? { status: filters.status } : {}),
-    };
-    const [users, total, roles, statusCounts] = await Promise.all([
-      tx.appUser.findMany({ where, skip: (page - 1) * 30, take: 30, orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-        select: { id: true, email: true, displayName: true, status: true, revision: true, roleId: true, createdAt: true, lastLoginAt: true } }),
-      tx.appUser.count({ where }),
-      tx.accessRole.findMany({ orderBy: [{ protected: "desc" }, { name: "asc" }], include: {
-        permissions: { orderBy: { permissionKey: "asc" } }, _count: { select: { users: true } },
-      } }),
-      tx.appUser.groupBy({ by: ["status"], _count: { _all: true } }),
-    ]);
-    const summary = { pending: 0, active: 0, suspended: 0 };
-    for (const row of statusCounts) {
-      if (row.status === "pending" || row.status === "active" || row.status === "suspended") summary[row.status] = row._count._all;
+export async function listIdentityAdmin(ownerId: string, query = "", page = 1, filters: { roleId?: string; status?: "pending" | "active" | "suspended" } = {}) {
+  // Reads do not need the advisory lock used by identity writes. An interactive
+  // transaction pins these independent queries to one pooler connection and
+  // makes every page load wait behind a Google login or role change.
+  const [owners, state] = await Promise.all([
+    prisma.owner.findMany({ take: 2, select: { id: true } }),
+    prisma.identityState.findUnique({ where: { id: "platform" } }),
+  ]);
+  if (owners.length !== 1) throw new IdentityError("setup", "ต้องตั้งค่าบัญชีเจ้าของเดิมให้เรียบร้อยก่อน", 409);
+  if (owners[0].id !== ownerId) throw new IdentityError("forbidden", "เฉพาะเจ้าของระบบเท่านั้น", 403);
+  if (!state) {
+    // First use still creates the protected roles under the writer lock.
+    await asLegacyAdmin(ownerId, async () => undefined);
+    return listIdentityAdmin(ownerId, query, page, filters);
+  }
+  if (state.ownerUserId) {
+    const bound = await prisma.appUser.findUnique({
+      where: { id: state.ownerUserId }, select: { legacyOwnerId: true, status: true },
+    });
+    if (!bound || bound.legacyOwnerId !== ownerId || bound.status !== "active") {
+      throw new IdentityError("forbidden", "การผูกบัญชีเจ้าของไม่ถูกต้อง", 403);
     }
-    return {
-      users: users.map(user => ({ ...user, isOwner: user.id === state.ownerUserId })),
-      total, page, summary: { ...summary, total: summary.pending + summary.active + summary.suspended }, roles: roles.map(role => ({
-        id: role.id, name: role.name, description: role.description, revision: role.revision,
-        protected: role.protected, userCount: role._count.users, permissions: role.permissions.map(item => item.permissionKey),
-      })),
-      state: { revision: state.revision, defaultRoleId: state.defaultRoleId, ownerBound: Boolean(state.ownerUserId) },
-      tenantFeaturesReady: TENANT_FEATURES_READY,
-    };
-  });
+  }
+  const where: Prisma.AppUserWhereInput = {
+    ...(query ? { OR: [{ email: { contains: query, mode: "insensitive" as const } }, { displayName: { contains: query, mode: "insensitive" as const } }] } : {}),
+    ...(filters.roleId ? { roleId: filters.roleId } : {}),
+    ...(filters.status ? { status: filters.status } : {}),
+  };
+  const [users, total, roles, statusCounts] = await Promise.all([
+    prisma.appUser.findMany({ where, skip: (page - 1) * 30, take: 30, orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+      select: { id: true, email: true, displayName: true, status: true, revision: true, roleId: true, createdAt: true, lastLoginAt: true } }),
+    prisma.appUser.count({ where }),
+    prisma.accessRole.findMany({ orderBy: [{ protected: "desc" }, { name: "asc" }], include: {
+      permissions: { orderBy: { permissionKey: "asc" } }, _count: { select: { users: true } },
+    } }),
+    prisma.appUser.groupBy({ by: ["status"], _count: { _all: true } }),
+  ]);
+  const summary = { pending: 0, active: 0, suspended: 0 };
+  for (const row of statusCounts) {
+    if (row.status === "pending" || row.status === "active" || row.status === "suspended") summary[row.status] = row._count._all;
+  }
+  return {
+    users: users.map(user => ({ ...user, isOwner: user.id === state.ownerUserId })),
+    total, page, summary: { ...summary, total: summary.pending + summary.active + summary.suspended }, roles: roles.map(role => ({
+      id: role.id, name: role.name, description: role.description, revision: role.revision,
+      protected: role.protected, userCount: role._count.users, permissions: role.permissions.map(item => item.permissionKey),
+    })),
+    state: { revision: state.revision, defaultRoleId: state.defaultRoleId, ownerBound: Boolean(state.ownerUserId) },
+    tenantFeaturesReady: TENANT_FEATURES_READY,
+  };
 }
 
 export type RoleWrite = { id?: string; revision?: number; name: string; description: string; permissions: string[] };

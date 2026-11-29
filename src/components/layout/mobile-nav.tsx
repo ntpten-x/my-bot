@@ -112,7 +112,7 @@ export function MobileNav({
           <NavGroups pathname={pathname} unread={unread} onNavigate={onClose} />
         </nav>
         <div className={styles.mobileFooter}>
-          <Link href="/settings" onClick={onClose} className={styles.settingsShortcut}><Settings size={18} />ตั้งค่าระบบ</Link>
+          <Link href="/settings" prefetch={false} onClick={onClose} className={styles.settingsShortcut}><Settings size={18} />ตั้งค่าระบบ</Link>
           <button
             type="button"
             onClick={onLogout}

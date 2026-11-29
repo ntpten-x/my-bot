@@ -58,7 +58,7 @@ export function Header({
       <BrandMark size={23} /><span>MY-BOT</span>
     </div>
     <div className={styles.headerActions}>
-      <Link href="/notifications" className={styles.notificationLink} aria-label={unread ? `การแจ้งเตือน ${unread} รายการ` : "การแจ้งเตือน"} title="การแจ้งเตือน">
+      <Link href="/notifications" prefetch={false} className={styles.notificationLink} aria-label={unread ? `การแจ้งเตือน ${unread} รายการ` : "การแจ้งเตือน"} title="การแจ้งเตือน">
         <Bell size={20} />{unread > 0 ? <span className={styles.notificationDot} /> : null}
       </Link>
       <div className={styles.profile} ref={profileRef}>

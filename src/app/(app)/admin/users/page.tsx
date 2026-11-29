@@ -1,2 +1,2 @@
-import { IdentityAdmin } from "@/components/identity-admin";
-export default function UsersPage() { return <IdentityAdmin view="users" />; }
+import { IdentityAdminPage } from "../identity-page";
+export default function UsersPage() { return <IdentityAdminPage view="users" />; }

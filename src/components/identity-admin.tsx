@@ -10,7 +10,7 @@ import userStyles from "./identity-users.module.css";
 
 type Role = { id: string; name: string; description: string; revision: number; protected: boolean; userCount: number; permissions: string[] };
 type User = { id: string; email: string; displayName: string; status: "pending" | "active" | "suspended"; roleId: string; revision: number; isOwner: boolean; createdAt: string; lastLoginAt: string | null };
-type Data = { users: User[]; total: number; page: number; summary: { total: number; active: number; pending: number; suspended: number }; roles: Role[]; state: { revision: number; defaultRoleId: string; ownerBound: boolean }; tenantFeaturesReady: boolean };
+export type IdentityAdminData = { users: User[]; total: number; page: number; summary: { total: number; active: number; pending: number; suspended: number }; roles: Role[]; state: { revision: number; defaultRoleId: string; ownerBound: boolean }; tenantFeaturesReady: boolean };
 type Draft = { id?: string; revision?: number; name: string; description: string; permissions: string[] };
 const emptyDraft = (): Draft => ({ name: "", description: "", permissions: [] });
 const statusLabel = { pending: "รออนุมัติ", active: "ใช้งานอยู่", suspended: "ระงับการใช้งาน" };
@@ -33,8 +33,8 @@ const groupIcons = {
   "ตั้งค่า": Settings2, "ดูแลระบบ": ShieldCheck,
 } as const;
 
-export function IdentityAdmin({ view }: { view: "users" | "roles" }) {
-  const [data, setData] = useState<Data | null>(null);
+export function IdentityAdmin({ view, initialData = null }: { view: "users" | "roles"; initialData?: IdentityAdminData | null }) {
+  const [data, setData] = useState<IdentityAdminData | null>(initialData);
   const [query, setQuery] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [page, setPage] = useState(1);
@@ -42,18 +42,25 @@ export function IdentityAdmin({ view }: { view: "users" | "roles" }) {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const mutating = useRef(false);
-  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [draft, setDraft] = useState<Draft>(() => {
+    const first = view === "roles" ? initialData?.roles.find(role => role.id === "builtin_viewer") || initialData?.roles[0] : null;
+    return first ? { id: first.id, revision: first.revision, name: first.name, description: first.description, permissions: [...first.permissions] } : emptyDraft();
+  });
   const [review, setReview] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-  const [selected, setSelected] = useState<User | null>(null);
+  const [selected, setSelected] = useState<User | null>(() => {
+    const first = view === "users" ? initialData?.users.find(user => user.isOwner) || initialData?.users[0] : null;
+    return first ? { ...first } : null;
+  });
   const [editingUser, setEditingUser] = useState(false);
   const [roleFilter, setRoleFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [roleQuery, setRoleQuery] = useState("");
   const [permissionQuery, setPermissionQuery] = useState("");
   const [roleTab, setRoleTab] = useState<"permissions" | "general">("permissions");
-  const roleInitialized = useRef(false);
-  const userInitialized = useRef(false);
+  const roleInitialized = useRef(Boolean(initialData));
+  const userInitialized = useRef(Boolean(initialData));
+  const filtersChanged = useRef(false);
   const loadSequence = useRef(0);
 
   useEffect(() => {
@@ -62,13 +69,13 @@ export function IdentityAdmin({ view }: { view: "users" | "roles" }) {
     return () => window.clearTimeout(timer);
   }, [searchInput, query, view]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal?: AbortSignal) => {
     const sequence = ++loadSequence.current;
     try {
       const params = new URLSearchParams({ q: query, page: String(page) });
       if (roleFilter) params.set("roleId", roleFilter);
       if (statusFilter) params.set("status", statusFilter);
-      const next = await api<Data>(`/api/admin/identity?${params}`);
+      const next = await api<IdentityAdminData>(`/api/admin/identity?${params}`, { signal });
       if (sequence !== loadSequence.current) return true;
       setData(next);
       setError("");
@@ -84,9 +91,16 @@ export function IdentityAdmin({ view }: { view: "users" | "roles" }) {
       }
       return true;
     }
-    catch (error) { if (sequence === loadSequence.current) setError(error instanceof Error ? error.message : "โหลดข้อมูลไม่สำเร็จ"); return false; }
+    catch (error) { if (!signal?.aborted && sequence === loadSequence.current) setError(error instanceof Error ? error.message : "โหลดข้อมูลไม่สำเร็จ"); return false; }
   }, [query, page, roleFilter, statusFilter, view]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (initialData && !filtersChanged.current && !query && page === 1 && !roleFilter && !statusFilter) return;
+    filtersChanged.current = true;
+    const controller = new AbortController();
+    const sequence = loadSequence;
+    void load(controller.signal);
+    return () => { controller.abort(); sequence.current++; };
+  }, [initialData, load, page, query, roleFilter, statusFilter]);
 
   async function mutate(body: unknown, message: string) {
     if (mutating.current) return false;
@@ -133,8 +147,8 @@ export function IdentityAdmin({ view }: { view: "users" | "roles" }) {
           <p className={view === "roles" ? styles.pageSubtitle : userStyles.pageSubtitle}>{view === "roles" ? "กำหนดบทบาทและสิทธิ์การใช้งานของผู้ใช้ในระบบ" : "จัดการบัญชีผู้ใช้ กำหนดบทบาท และควบคุมสิทธิ์การเข้าถึงในระบบ MY-BOT"}</p></div>
       </div>
       <nav className={view === "roles" ? styles.topNav : userStyles.topNav} aria-label="จัดการสิทธิ์">
-        <Button asChild variant={view === "users" ? "default" : "outline"}><Link href="/admin/users"><Users size={16} />ผู้ใช้</Link></Button>
-        <Button asChild variant={view === "roles" ? "default" : "outline"}><Link href="/admin/roles"><ShieldCheck size={16} />บทบาท</Link></Button>
+        <Button asChild variant={view === "users" ? "default" : "outline"}><Link href="/admin/users" prefetch={false}><Users size={16} />ผู้ใช้</Link></Button>
+        <Button asChild variant={view === "roles" ? "default" : "outline"}><Link href="/admin/roles" prefetch={false}><ShieldCheck size={16} />บทบาท</Link></Button>
       </nav>
     </header>
     {view === "roles" && data ? <div className={styles.stats} aria-label="ภาพรวมบทบาทและสิทธิ์">
@@ -184,7 +198,7 @@ export function IdentityAdmin({ view }: { view: "users" | "roles" }) {
           {selected ? <div className={userStyles.detailsBody}>
             <div className={userStyles.profile}><span className={userStyles.profileAvatar}>{(selected.displayName || selected.email).trim().charAt(0).toLocaleUpperCase()}</span><div><strong>{selected.displayName || selected.email}</strong><small>{selected.email}</small><span className={`${userStyles.statusBadge} ${userStyles[selected.status]}`}><span />{statusLabel[selected.status]}</span></div></div>
             <dl className={userStyles.metadata}><div><dt><ShieldCheck size={15} />บทบาท</dt><dd>{selected.isOwner ? "Super Admin" : selectedRole?.name || "—"}</dd></div><div><dt><CalendarDays size={15} />วันที่สร้าง</dt><dd>{formatDate(selected.createdAt)}</dd></div><div><dt><Clock3 size={15} />เข้าสู่ระบบล่าสุด</dt><dd>{formatDate(selected.lastLoginAt)}</dd></div></dl>
-            <section className={userStyles.permissionSummary}><h3><ShieldCheck size={16} />สิทธิ์ที่กำหนดไว้</h3>{(selectedRole?.permissions || []).slice(0, 3).map(key => <p key={key}><CircleCheck size={14} />{permissionLabel.get(key) || key}</p>)}<Link href="/admin/roles">ดูสิทธิ์ทั้งหมดของบทบาท →</Link></section>
+            <section className={userStyles.permissionSummary}><h3><ShieldCheck size={16} />สิทธิ์ที่กำหนดไว้</h3>{(selectedRole?.permissions || []).slice(0, 3).map(key => <p key={key}><CircleCheck size={14} />{permissionLabel.get(key) || key}</p>)}<Link href="/admin/roles" prefetch={false}>ดูสิทธิ์ทั้งหมดของบทบาท →</Link></section>
             {selected.isOwner ? <p className={userStyles.ownerNote}>บัญชีเจ้าของระบบได้รับการป้องกัน ไม่สามารถเปลี่ยนบทบาทหรือระงับจากหน้านี้</p> : editingUser ? <div className={userStyles.editForm}>
               <h3>จัดการบัญชี</h3><div><Label htmlFor="user-role">บทบาท</Label><Select id="user-role" value={selected.roleId} onChange={event => setSelected({ ...selected, roleId: event.target.value })}>{data.roles.filter(role => role.id !== OWNER_ROLE.id).map(role => <option key={role.id} value={role.id}>{role.name}</option>)}</Select></div>
               <div><Label htmlFor="user-status">สถานะบัญชี</Label><Select id="user-status" value={selected.status} onChange={event => setSelected({ ...selected, status: event.target.value as User["status"] })}><option value="pending">รออนุมัติ</option><option value="active">ใช้งานอยู่</option><option value="suspended">ระงับการใช้งาน</option></Select></div>
