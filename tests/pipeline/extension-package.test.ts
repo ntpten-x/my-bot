@@ -26,7 +26,7 @@ it("does not serve a cached bundle configured for another origin", () => {
   expect(extensionZip("https://one.example").equals(one)).toBe(true);
 });
 it("never bundles extra credentials, backups or undeclared scripts from the extension directory", () => {
-  const root = mkdtempSync(path.join(process.platform === "win32" ? tmpdir() : "/tmp/opencode", "mybot-public-package-"));
+  const root = mkdtempSync(path.join(tmpdir(), "mybot-public-package-"));
   try {
     cpSync("extension", root, { recursive: true });
     for (const name of [".env", "credentials.json", "backup.json", "unexpected.js", "background.js.map"]) {
@@ -37,7 +37,7 @@ it("never bundles extra credentials, backups or undeclared scripts from the exte
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 it.skipIf(process.platform === "win32")("refuses a symlink in an otherwise allowlisted runtime filename", () => {
-  const root = mkdtempSync("/tmp/opencode/mybot-public-package-");
+  const root = mkdtempSync(path.join(tmpdir(), "mybot-public-package-"));
   try {
     cpSync("extension", root, { recursive: true });
     writeFileSync(path.join(root, "private.txt"), "SYNTHETIC_PRIVATE_MARKER");

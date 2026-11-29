@@ -19,7 +19,7 @@ beforeEach(() => {
   vi.stubEnv("BACKUP_SUPABASE_URL", "https://synthetic.supabase.co");
   vi.stubEnv("BACKUP_SUPABASE_BUCKET", "mybot-backups");
   vi.stubEnv("BACKUP_SUPABASE_SERVICE_ROLE_KEY", "synthetic-backup-key-only");
-  root = mkdtempSync(path.join(process.platform === "win32" ? tmpdir() : "/tmp/opencode", "mybot-backup-test-"));
+  root = mkdtempSync(path.join(tmpdir(), "mybot-backup-test-"));
   mock.request.mockImplementation((_url, options, callback) => {
     const chunks: Buffer[] = [];
     const req = new Writable({ write(chunk, _encoding, done) { chunks.push(Buffer.from(chunk)); done(); } });

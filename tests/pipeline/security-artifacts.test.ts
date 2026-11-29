@@ -5,7 +5,7 @@ import path from "node:path";
 import { expect, it } from "vitest";
 const script = path.resolve("scripts/security-artifacts.mjs");
 function fixture(run: (root: string) => void) {
-  const root = mkdtempSync(path.join(process.platform === "win32" ? tmpdir() : "/tmp/opencode", "mybot-artifact-test-"));
+  const root = mkdtempSync(path.join(tmpdir(), "mybot-artifact-test-"));
   try { mkdirSync(path.join(root, ".next/static"), { recursive: true }); run(root); }
   finally { rmSync(root, { recursive: true, force: true }); }
 }

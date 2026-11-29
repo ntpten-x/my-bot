@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 import { readSecurityStage, stageConfigFingerprint, validBackupProof } from "../../scripts/lib/security-stage.mts";
 
 it("writes only a private external stage, never activates .env, and refuses cutover without owner attestations", () => {
-  const root = mkdtempSync(path.join(process.platform === "win32" ? tmpdir() : "/tmp/opencode", "mybot-stage-cli-"));
+  const root = mkdtempSync(path.join(tmpdir(), "mybot-stage-cli-"));
   const master = "synthetic-stage-cli-master-key-only-12345";
   try {
     writeFileSync(path.join(root, ".env"), 'UNCHANGED="yes"\n');

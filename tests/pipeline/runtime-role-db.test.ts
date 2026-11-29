@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
+import { tmpdir } from "node:os";
 import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { PrismaClient } from "@prisma/client";
@@ -62,7 +63,7 @@ describe.skipIf(!fixture.enabled)("actual least-privilege login on disposable Po
     await expect(provisionRuntimeRole(prisma, fixture.schema, login, password)).rejects.toThrow(/already exists/);
   });
   it.skipIf(process.platform !== "linux" || !["/usr/lib/postgresql/18/bin/initdb", "/usr/lib/postgresql/17/bin/initdb"].some(existsSync))("starts and stops its own no-TCP lab for a synthetic encrypted restore", () => {
-    const root = mkdtempSync("/tmp/opencode/mybot-restore-cli-");
+    const root = mkdtempSync(path.join(tmpdir(), "mybot-restore-cli-"));
     const repo = process.cwd(), secret = "synthetic-lab-cli-encryption-key-only";
     try {
       for (const name of ["node_modules", "prisma", "scripts"]) symlinkSync(path.join(repo, name), path.join(root, name), "dir");
