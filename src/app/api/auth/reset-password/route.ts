@@ -1,25 +1,26 @@
 import { verifySecondFactor } from "@/lib/mfa";
 import { appendSecurityAudit } from "@/lib/security-audit";
-import { authRateError } from "@/lib/auth-rate";
+import { authRateError, requestIdentity } from "@/lib/auth-rate";
 import { readJson } from "@/lib/request-body";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { clientIp, cookieOptions, createSession, ownerExists, SESSION_COOKIE } from "@/lib/auth";
+import { cookieOptions, createSession, ownerExists, SESSION_COOKIE } from "@/lib/auth";
 import { bootstrapTokenErrorMessage, bootstrapTokenOk } from "@/lib/bootstrap-token";
 import { json } from "@/lib/http";
 import { checkLogin, recordLogin } from "@/lib/login-guard";
 import { dbGuardStore } from "@/lib/login-guard-db";
 import { setPasswordWeak } from "@/lib/password-flag";
-import { passwordProblems } from "@/lib/password-policy";
+import { MIN_PASSWORD_LENGTH, passwordProblems } from "@/lib/password-policy";
 import { prisma } from "@/lib/prisma";
 import { authMutationError } from "@/lib/auth-request";
+import { passwordAuthError } from "@/lib/auth-mode";
 
 export const dynamic = "force-dynamic";
 
 const bodySchema = z.object({
   code: z.string().trim().max(64).optional(),
   bootstrapToken: z.string().max(256).optional(),
-  password: z.string().max(200).min(8, "รหัสผ่านต้องมีอย่างน้อย 8 ตัว"),
+  password: z.string().max(200).min(MIN_PASSWORD_LENGTH, `รหัสผ่านต้องมีอย่างน้อย ${MIN_PASSWORD_LENGTH} ตัว`),
   confirm: z.string().max(200),
 });
 
@@ -33,9 +34,10 @@ function locked(waitMs: number) {
 export async function POST(request: Request) {
   const mutationError = authMutationError(request); if (mutationError) return mutationError;
   const rateError = authRateError(request); if (rateError) return rateError;
+  const disabled = passwordAuthError(); if (disabled) return disabled;
   if (!(await ownerExists())) return json({ error: "ยังไม่ได้ตั้งรหัสผ่าน", needsSetup: true }, 409);
-  const ip = clientIp(request.headers.get("x-forwarded-for"));
-  const wait = await checkLogin(dbGuardStore, ip);
+  const ip = `reset:${requestIdentity(request)}`;
+  const wait = await checkLogin(dbGuardStore, ip, new Date(), { global: false });
   if (wait > 0) return locked(wait);
 
   const parsed = bodySchema.safeParse(await readJson(request, 16_384).catch(() => null));
@@ -45,9 +47,9 @@ export async function POST(request: Request) {
   if (problems.length) return json({ error: `รหัสผ่านยังไม่ปลอดภัย: ต้อง${problems.join(", ")}`, problems }, 400);
 
   const tokenOk = bootstrapTokenOk(request, parsed.data.bootstrapToken);
-  await recordLogin(dbGuardStore, ip, tokenOk);
+  await recordLogin(dbGuardStore, ip, tokenOk, new Date(), { global: false });
   if (!tokenOk) {
-    const after = await checkLogin(dbGuardStore, ip);
+    const after = await checkLogin(dbGuardStore, ip, new Date(), { global: false });
     return after > 0 ? locked(after) : json({ error: bootstrapTokenErrorMessage() }, 403);
   }
 

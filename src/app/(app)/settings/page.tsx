@@ -41,8 +41,8 @@ type Settings = {
 };
 
 type RetentionInfo = {
-  preview: { posts: number; totalPosts: number; fetchLogs: number; scrapeRuns: number; notifications: number; tombstones: number; policy: { postDays: number; leadDays: number } };
-  lastRun: { at: string; posts: number; fetchLogs: number; scrapeRuns: number; notifications: number; more: boolean } | null;
+  preview: { posts: number; totalPosts: number; fetchLogs: number; scrapeRuns: number; notifications: number; tombstones: number; sessions: number; loginGuards: number; pairingCodes: number; policy: { postDays: number; leadDays: number } };
+  lastRun: { at: string; posts: number; fetchLogs: number; scrapeRuns: number; notifications: number; sessions: number; loginGuards: number; pairingCodes: number; more: boolean } | null;
 };
 
 export default function SettingsPage() {
@@ -215,13 +215,13 @@ export default function SettingsPage() {
             <Button type="button" variant="outline" onClick={loadRetention}>นับข้อมูลที่จะถูกลบ (ไม่ลบจริง)</Button>
             {retention ? (
               <span>
-                รอบถัดไปจะลบโพสต์ {retention.preview.posts.toLocaleString()} จาก {retention.preview.totalPosts.toLocaleString()} โพสต์ · บันทึกดึง {retention.preview.fetchLogs.toLocaleString()} · รอบอ่าน {retention.preview.scrapeRuns.toLocaleString()} · แจ้งเตือน {retention.preview.notifications.toLocaleString()}
+                รอบถัดไปจะลบโพสต์ {retention.preview.posts.toLocaleString()} จาก {retention.preview.totalPosts.toLocaleString()} โพสต์ · บันทึกดึง {retention.preview.fetchLogs.toLocaleString()} · รอบอ่าน {retention.preview.scrapeRuns.toLocaleString()} · แจ้งเตือน {retention.preview.notifications.toLocaleString()} · session หมดอายุ {retention.preview.sessions.toLocaleString()} · lockout เก่า {retention.preview.loginGuards.toLocaleString()}
               </span>
             ) : null}
           </div>
           {retention?.lastRun ? (
             <p className="text-xs text-muted-foreground">
-              ลบล่าสุด {new Date(retention.lastRun.at).toLocaleString("th-TH", { timeZone: "Asia/Bangkok" })}: โพสต์ {retention.lastRun.posts} · บันทึกดึง {retention.lastRun.fetchLogs} · รอบอ่าน {retention.lastRun.scrapeRuns} · แจ้งเตือน {retention.lastRun.notifications}{retention.lastRun.more ? " (ยังเหลือ จะลบต่อรอบหน้า)" : ""}
+              ลบล่าสุด {new Date(retention.lastRun.at).toLocaleString("th-TH", { timeZone: "Asia/Bangkok" })}: โพสต์ {retention.lastRun.posts} · บันทึกดึง {retention.lastRun.fetchLogs} · รอบอ่าน {retention.lastRun.scrapeRuns} · แจ้งเตือน {retention.lastRun.notifications} · session {retention.lastRun.sessions ?? 0} · lockout {retention.lastRun.loginGuards ?? 0}{retention.lastRun.more ? " (ยังเหลือ จะลบต่อรอบหน้า)" : ""}
             </p>
           ) : null}
         </Card>

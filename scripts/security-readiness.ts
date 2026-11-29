@@ -1,9 +1,14 @@
 import "../src/lib/load-env";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { serverSecret } from "../src/lib/server-secret";
+import { offHostBackupConfigured } from "../src/lib/backup-storage";
+import { passwordLoginEnabled } from "../src/lib/auth-mode";
 const args = new Set(process.argv.slice(2));
 const models = Prisma.dmmf.datamodel.models.map(model => model.name);
 async function main() {
+const authHost = (() => { try { return process.env.AUTH_URL ? new URL(process.env.AUTH_URL).hostname : ""; } catch { return ""; } })();
+const publicOrigin = Boolean(authHost) && !["localhost", "127.0.0.1", "[::1]", "::1"].includes(authHost);
+const proxyHops = Number(process.env.TRUST_PROXY_HOPS || 0);
 if (args.has("--role-sql")) {
   console.log(`-- Review only. Run through the migration/admin connection, never the app login.
 DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='mybot_runtime') THEN
@@ -24,9 +29,11 @@ CREATE POLICY mybot_runtime_access ON public."${table}" TO mybot_runtime USING (
     { name: "master secret configured", pass: serverSecret("AI_KEY_SECRET").length >= 16 },
     { name: "recovery token configured", pass: serverSecret("BOOTSTRAP_TOKEN").length >= 24 },
     { name: "dedicated audit key configured", pass: serverSecret("SECURITY_AUDIT_KEY").length >= 32 },
-    { name: "off-host encrypted backup configured", pass: Boolean(process.env.BACKUP_UPLOAD_URL) && (serverSecret("BACKUP_ENCRYPTION_KEY") || serverSecret("AI_KEY_SECRET")).length >= 16 },
+    { name: "off-host encrypted backup configured", pass: offHostBackupConfigured() && (serverSecret("BACKUP_ENCRYPTION_KEY") || serverSecret("AI_KEY_SECRET")).length >= 16 },
+    { name: "Google-only authentication enabled", pass: !passwordLoginEnabled() && process.env.AUTH_MODE === "google-only" },
     { name: "legacy sessions disabled", pass: process.env.AUTH_ALLOW_LEGACY_SESSIONS !== "1" },
     { name: "legacy extension bearer disabled", pass: process.env.AUTH_ALLOW_LEGACY_EXTENSION_TOKEN !== "1" },
+    { name: "public client identity proxy configured", pass: !publicOrigin || (Number.isInteger(proxyHops) && proxyHops >= 1 && proxyHops <= 3) },
     { name: "all-host release gate confirmed", pass: process.env.SECURITY_RELEASE_READY === "1" },
   ];
   for (const row of checks) console.log(`${row.pass ? "PASS" : "FAIL"} ${row.name}`);

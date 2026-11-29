@@ -8,13 +8,13 @@ beforeEach(async () => {
   vi.stubEnv("NODE_ENV", "production");
   vi.resetModules();
   settings.findMany.mockClear();
-  const module = await import("../../src/lib/settings");
-  module.invalidateSettingsCache();
+  const { invalidateSettingsCache } = await import("../../src/lib/settings");
+  invalidateSettingsCache();
 });
 
 afterEach(async () => {
-  const module = await import("../../src/lib/settings");
-  module.invalidateSettingsCache();
+  const { invalidateSettingsCache } = await import("../../src/lib/settings");
+  invalidateSettingsCache();
   vi.useRealTimers();
   vi.unstubAllEnvs();
 });

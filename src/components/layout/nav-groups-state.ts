@@ -4,11 +4,12 @@ export const NAV_GROUPS_STORAGE_KEY = "mybot.nav.groups";
 
 const DEFAULT_OPEN: Record<NavGroupId, boolean> = {
   start: true,
-  leads: true,
+  leads: false,
   messages: false,
   automation: false,
   sources: false,
-  system: false,
+  system: true,
+  reports: true,
 };
 
 export function isNavItemActive(pathname: string, href: string): boolean {

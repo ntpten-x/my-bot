@@ -1,160 +1,215 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Button, Card, Input, Label } from "@/components/ui";
+import { Bot, Eye, EyeOff, LoaderCircle, Lock, LogIn, User } from "lucide-react";
+import { Button, Input, Label } from "@/components/ui";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { ApiError, api } from "@/components/api";
+import { SystemStatus } from "./system-status";
+import { GoogleSignIn } from "./google-sign-in";
+import styles from "./login.module.css";
+
+const REMEMBER_KEY = "mybot.login.remember";
+const USERNAME_KEY = "mybot.login.username";
 
 export default function LoginPage() {
   const router = useRouter();
-  const [username, setUsername] = useState("admin");
-  const [code, setCode] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [remember, setRemember] = useState(false);
   const [error, setError] = useState("");
-  const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [showMfa, setShowMfa] = useState(false);
+  const [passwordEnabled, setPasswordEnabled] = useState(true);
+  const submitting = useRef(false);
 
   useEffect(() => {
+    try {
+      const savedRemember = localStorage.getItem(REMEMBER_KEY) === "1";
+      const savedUser = localStorage.getItem(USERNAME_KEY);
+      setRemember(savedRemember);
+      if (savedRemember && savedUser) setUsername(savedUser);
+    } catch {
+      /* ignore */
+    }
+
     fetch("/api/auth/status")
       .then((response) => response.json())
       .then((data) => {
+        setPasswordEnabled(data.passwordLoginEnabled !== false);
         if (data.authenticated) router.replace("/feed");
+        else if (data.memberAuthenticated) router.replace("/account");
         else if (data.needsSetup) router.replace("/setup");
-        else setReady(true);
       })
-      .catch(() => setReady(true));
+      .catch(() => undefined);
   }, [router]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     setError("");
     try {
+      try {
+        if (remember) {
+          localStorage.setItem(REMEMBER_KEY, "1");
+          localStorage.setItem(USERNAME_KEY, username);
+        } else {
+          localStorage.removeItem(REMEMBER_KEY);
+          localStorage.removeItem(USERNAME_KEY);
+        }
+      } catch {
+        /* ignore */
+      }
+
       const result = await api<{ weakPassword?: boolean; mfaSetupRequired?: boolean }>("/api/auth/login", {
         method: "POST",
-        body: JSON.stringify({ username, password, code }),
+        body: JSON.stringify({ username, password }),
       });
       router.replace(result.weakPassword || result.mfaSetupRequired ? "/settings/security" : "/feed");
       router.refresh();
     } catch (err) {
       const message = err instanceof ApiError ? err.message : "เข้าสู่ระบบไม่สำเร็จ";
-      if (/Authenticator|กรอกรหัส(?!ผ่าน)/i.test(message)) {
-        setShowMfa(true);
-      }
-      setError(message);
+      setError(/Authenticator|recovery code/i.test(message)
+        ? "กรุณาเข้าสู่ระบบด้วยปุ่ม Google ด้านบน"
+        : message);
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-bg text-fg">
-      <div
-        data-login-atmosphere
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          backgroundImage:
-            "radial-gradient(ellipse 80% 55% at 50% -10%, color-mix(in oklab, var(--color-accent) 22%, transparent), transparent 70%), radial-gradient(ellipse 50% 40% at 100% 100%, color-mix(in oklab, var(--color-accent-soft) 80%, transparent), transparent 65%)",
-        }}
-      />
-      <div className="absolute right-4 top-4 z-10 md:right-6 md:top-6">
-        <ThemeToggle />
+    <div className={styles.page}>
+      <div data-login-atmosphere aria-hidden="true" className={styles.atmosphere}>
+        <svg className={styles.ribbon} viewBox="0 0 900 600" fill="none">
+          <path d="M-80 530C150 470 435 245 535-70" stroke="currentColor" strokeWidth="1" />
+          <path d="M-100 425C185 365 510 270 950-60" stroke="currentColor" strokeWidth="1" />
+          <path d="M-80 530C150 470 435 245 535-70H-80Z" fill="currentColor" fillOpacity=".14" />
+        </svg>
+        <svg className={`${styles.ribbon} ${styles.ribbonBottom}`} viewBox="0 0 900 600" fill="none">
+          <path d="M-80 530C150 470 435 245 535-70" stroke="currentColor" strokeWidth="1" />
+          <path d="M-100 425C185 365 510 270 950-60" stroke="currentColor" strokeWidth="1" />
+          <path d="M-80 530C150 470 435 245 535-70H-80Z" fill="currentColor" fillOpacity=".14" />
+        </svg>
       </div>
-      <main className="relative z-[1] mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-4 py-10">
-        <div className="text-center">
-          <h1 className="text-4xl font-semibold tracking-tight text-fg md:text-5xl">MY-BOT</h1>
-          <p className="mt-3 text-sm text-muted">เรดาร์ลีดส่วนตัวของเครื่องนี้</p>
-        </div>
-        <Card className="mt-8 border border-line bg-card/95 p-5 shadow-none md:p-6">
-          {ready ? (
-            <form onSubmit={submit} className="space-y-5">
-              <div>
-                <Label htmlFor="username">ชื่อผู้ใช้</Label>
+
+      <div className={styles.themePosition}>
+        <ThemeToggle className={styles.themeButton} />
+      </div>
+
+      <main className={styles.main}>
+        <section
+          data-login-card="enterprise-v2"
+          aria-labelledby="login-title"
+          className={styles.card}
+        >
+          <header className={styles.branding}>
+            <span className={styles.logo}>
+              <Bot size={30} strokeWidth={1.6} aria-hidden="true" />
+            </span>
+            <div>
+              <h1 id="login-title" className={styles.brandName}>
+                MY-<span className="text-accent">BOT</span>
+              </h1>
+              <p className={styles.subtitle}>ระบบจัดการบอท</p>
+            </div>
+          </header>
+
+          <GoogleSignIn passwordLoginEnabled={passwordEnabled} />
+
+          {passwordEnabled ? <form onSubmit={submit} className={styles.form} aria-busy={busy} aria-describedby={error ? "login-error" : undefined}>
+            <div>
+              <Label htmlFor="username" className={styles.label}>
+                <User size={17} strokeWidth={1.75} aria-hidden="true" />
+                ชื่อผู้ใช้
+              </Label>
+              <Input
+                id="username"
+                name="username"
+                className={styles.input}
+                autoComplete="username"
+                required
+                minLength={3}
+                maxLength={64}
+                pattern={"[A-Za-z0-9_.\\-]+"}
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                placeholder="กรอกชื่อผู้ใช้"
+                title="ใช้ตัวอักษรภาษาอังกฤษ ตัวเลข หรือ _ . - จำนวน 3–64 ตัว"
+                autoCapitalize="none"
+                spellCheck={false}
+                autoFocus
+              />
+            </div>
+
+            <div>
+              <Label htmlFor="password" className={styles.label}>
+                <Lock size={17} strokeWidth={1.75} aria-hidden="true" />
+                รหัสผ่าน
+              </Label>
+              <div className={styles.passwordField}>
                 <Input
-                  id="username"
-                  className="h-11"
-                  autoComplete="username"
+                  id="password"
+                  name="password"
+                  className={`${styles.input} ${styles.passwordInput}`}
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
                   required
-                  minLength={3}
-                  maxLength={64}
-                  pattern="[A-Za-z0-9_.-]+"
-                  value={username}
-                  onChange={(event) => setUsername(event.target.value)}
-                  autoFocus
+                  maxLength={200}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="กรอกรหัสผ่าน"
                 />
-                <p className="mt-1 text-xs text-muted">บัญชีเดิมใช้ชื่อ admin</p>
-              </div>
-              <div>
-                <Label htmlFor="password">รหัสผ่าน</Label>
-                <div className="relative">
-                  <Input
-                    id="password"
-                    className="h-11 pr-24"
-                    type={showPassword ? "text" : "password"}
-                    autoComplete="current-password"
-                    required
-                    maxLength={200}
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                  />
-                  <button
-                    type="button"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md px-2 py-1 text-xs font-medium text-muted hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                    aria-label={showPassword ? "ซ่อนรหัสผ่าน" : "แสดงรหัสผ่าน"}
-                    aria-pressed={showPassword}
-                    onClick={() => setShowPassword((value) => !value)}
-                  >
-                    {showPassword ? "ซ่อน" : "แสดง"}
-                  </button>
-                </div>
-              </div>
-              <div>
                 <button
                   type="button"
-                  className="text-sm text-accent underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                  aria-expanded={showMfa}
-                  onClick={() => {
-                    if (showMfa) setCode("");
-                    setShowMfa((value) => !value);
-                  }}
+                  className={styles.visibilityButton}
+                  aria-label={showPassword ? "ซ่อนรหัสผ่าน" : "แสดงรหัสผ่าน"}
+                  aria-pressed={showPassword}
+                  aria-controls="password"
+                  onClick={() => setShowPassword((value) => !value)}
                 >
-                  {showMfa ? "ซ่อนรหัส Authenticator" : "มีรหัส Authenticator"}
+                  {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
                 </button>
-                {showMfa ? (
-                  <div className="mt-3">
-                    <Label htmlFor="otp">รหัส Authenticator</Label>
-                    <Input
-                      id="otp"
-                      className="h-11"
-                      autoComplete="one-time-code"
-                      maxLength={64}
-                      value={code}
-                      onChange={(event) => setCode(event.target.value)}
-                    />
-                    <p className="mt-1 text-xs text-muted">เว้นว่างได้ถ้ายังไม่เปิด MFA</p>
-                  </div>
-                ) : null}
               </div>
-              {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
-              <Button type="submit" disabled={busy} className="h-11 w-full">
-                {busy ? "กำลังเข้าสู่ระบบ…" : "เข้าสู่ระบบ"}
-              </Button>
-              <p className="text-center text-sm">
-                <Link href="/reset-password" className="text-accent underline-offset-2 hover:underline">
-                  ลืมรหัสผ่าน
-                </Link>
-              </p>
-            </form>
-          ) : (
-            <p className="text-sm text-muted">กำลังเตรียมหน้าเข้าสู่ระบบ…</p>
-          )}
-        </Card>
+            </div>
+
+            <div className={styles.options}>
+              <label className={styles.remember} title="จดจำเฉพาะชื่อผู้ใช้บนเครื่องนี้ ไม่บันทึกรหัสผ่านหรือยืดอายุเซสชัน">
+                <input
+                  type="checkbox"
+                  className={styles.checkbox}
+                  checked={remember}
+                  onChange={(event) => setRemember(event.target.checked)}
+                />
+                จดจำการเข้าสู่ระบบ
+              </label>
+              <Link
+                href="/reset-password"
+                className={styles.resetLink}
+              >
+                ลืมรหัสผ่าน?
+              </Link>
+            </div>
+
+            {error ? <p id="login-error" role="alert" className={styles.error}>{error}</p> : null}
+
+            <Button
+              type="submit"
+              disabled={busy}
+              className={styles.submit}
+            >
+              {busy ? <LoaderCircle size={19} aria-hidden="true" /> : <LogIn size={19} aria-hidden="true" />}
+              <span aria-live="polite">{busy ? "กำลังเข้าสู่ระบบ…" : "เข้าสู่ระบบ"}</span>
+            </Button>
+          </form> : <p className={styles.help}>เข้าสู่ระบบและสมัครบัญชีผ่าน Google เท่านั้น</p>}
+        </section>
       </main>
+
+      <SystemStatus />
     </div>
   );
 }

@@ -18,6 +18,12 @@ GitHub Actions workflow `Verify production release` จะรอ `Verify MY-BOT`
 | `DIRECT_URL` | ✅ | Supabase direct connection (ใช้ตอน migrate) |
 | `AI_KEY_SECRET` | ✅ | **ต้องเป็นค่าเดียวกับใน `.env` บนเครื่อง** ไม่งั้นอ่าน API key ที่บันทึกไว้ไม่ได้ ถ้าไม่ตั้ง เซิร์ฟเวอร์จะไม่ยอมเริ่ม (ตั้งใจ) |
 | `NODE_ENV` | ✅ | `production` |
+| `AUTH_URL` | ✅ | Origin สาธารณะ เช่น `https://my-bot-e6bt.onrender.com` ใช้ตรวจ CSRF และ cookie transport |
+| `BOOTSTRAP_TOKEN` | ✅ | Recovery token อย่างน้อย 24 ตัว เก็บนอก Git/แชต ใช้กู้รหัสผ่านทุก host รวม Render |
+| `SECURITY_AUDIT_KEY` | ✅ | HMAC key แยกสำหรับ audit chain อย่างน้อย 32 ตัว อย่าใช้ค่าเดียวกับ `AI_KEY_SECRET` |
+| `TRUST_PROXY_HOPS` | ✅ เมื่อเปิด public | ตั้งตามจำนวน proxy จริงหลังตรวจ header; ค่า `0` ทำให้ทุก client ใช้ rate-limit bucket เดียว |
+| `SECURITY_RELEASE_READY` | หลัง rollout | ตั้ง `1` เมื่อทุก host รัน build เดียวกันและเจ้าของพร้อม enroll MFA; ค่าเริ่มต้น `0` ไม่บังคับ MFA |
+| `SECURITY_REQUIRE_MFA` | ไม่บังคับ | ค่าเริ่มต้น `1`; ใช้ `0` เฉพาะ break-glass ของผู้ดูแล |
 | `PUBLIC_APP_URL` | แนะนำ | URL สาธารณะของเว็บ เช่น `https://my-bot-e6bt.onrender.com` ใช้ในลิงก์แจ้งเตือน watchdog |
 | `BACKUP_UPLOAD_URL` | แนะนำบนคลาวด์ | URL รับอัปโหลด backup นอกโฮสต์ (เช่น object storage) ถ้าไม่ตั้ง worker บน Render จะบันทึกความล้มเหลวและข้ามการสำรองไฟล์ในดิสก์ ephemeral |
 | `BACKUP_UPLOAD_TOKEN` | ตามปลายทาง | Token/Bearer สำหรับอัปโหลดถ้าปลายทางต้องการ |

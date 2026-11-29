@@ -41,7 +41,16 @@ export async function persistWorkerLine(line: string, write: (file: string, line
 
 export function redactLog(value: string) {
   let text = value.replace(/postgres(?:ql)?:\/\/[^\s"']+/gi, "postgresql://***").replace(/Bearer\s+[\w.\-]+/gi, "Bearer ***").replace(/([?&](?:key|token|api_key)=)[^&\s]+/gi, "$1***");
-  for (const [name, secret] of Object.entries(process.env)) if (/SECRET|TOKEN|PASSWORD|API_KEY|DATABASE_URL|DIRECT_URL/.test(name) && secret && secret.length >= 8) text = text.split(secret).join("***");
+  for (const [name, secret] of Object.entries(process.env)) {
+    if (!/SECRET|TOKEN|PASSWORD|PASS$|API_KEY|DATABASE_URL|DIRECT_URL|WEBHOOK_URL|SERVICE_ROLE|(?:ENCRYPTION|AUDIT|SIGNING)_KEY|_PREVIOUS_KEYS/.test(name) || !secret) continue;
+    if (secret.length >= 8) text = text.split(secret).join("***");
+    if (/(?:_PREVIOUS_KEYS|AI_KEY_SECRET_PREVIOUS)$/.test(name)) {
+      try {
+        const keys: unknown = JSON.parse(secret);
+        if (Array.isArray(keys)) for (const key of keys) if (typeof key === "string" && key.length >= 8) text = text.split(key).join("***");
+      } catch { /* Logging must not fail a job because a keyring is malformed. */ }
+    }
+  }
   return text;
 }
 export async function workerLog(entry: WorkerLog) {

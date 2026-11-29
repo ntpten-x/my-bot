@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { BACKUP_TABLES, makeBackup, validateBackup } from "../../src/lib/backup-format";
+import { BACKUP_TABLES, IDENTITY_BACKUP_TABLES, makeBackup, validateBackup } from "../../src/lib/backup-format";
 
 const emptyTables = () => Object.fromEntries(BACKUP_TABLES.map(name => [name, []]));
 describe("backup preflight", () => {
-  it("accepts complete v2 files, rejects missing tables, corruption and unknown versions", () => {
+  it("accepts complete v3 files, rejects missing tables, corruption and unknown versions", () => {
     const data = makeBackup(emptyTables());
     expect(Object.keys(validateBackup(data))).toHaveLength(BACKUP_TABLES.length);
     const missing = structuredClone(data); delete missing.tables.ExtensionDevice;
@@ -11,6 +11,13 @@ describe("backup preflight", () => {
     const corrupt = structuredClone(data); corrupt.tables.Owner.push({ id: "tampered" });
     expect(() => validateBackup(corrupt)).toThrow(/integrity/);
     expect(() => validateBackup({ ...data, version: 99 })).toThrow(/format/);
+  });
+  it("requires explicit consent for complete v2 files predating Google identity, never for partial v3 data", () => {
+    const old = { ...makeBackup(emptyTables()), version: 2 };
+    for (const name of IDENTITY_BACKUP_TABLES) { delete old.tables[name]; delete old.manifest[name]; }
+    expect(() => validateBackup(old)).toThrow(/Missing backup table/);
+    expect(validateBackup(old, true).AppUser).toEqual([]);
+    expect(() => validateBackup({ ...old, version: 3 }, true)).toThrow(/Missing backup table/);
   });
   it("requires explicit legacy consent, preserving old backup support", () => {
     const old = { format: "mybot-backup", version: 1, tables: { Category: [] } };
@@ -44,5 +51,19 @@ describe("backup preflight", () => {
     expect(() => validateBackup(makeBackup(tables))).toThrow(/Duplicate primary/);
     tables.Category = [{ id: "a", slug: "a" }] as never[];
     expect(() => validateBackup(makeBackup(tables))).toThrow(/Missing required/);
+  });
+  it("rejects invalid authority links before touching the database", () => {
+    const tables = emptyTables();
+    tables.AccessRole = [{ id: "role", name: "Reader" }] as never[];
+    tables.AppUser = [{ id: "user", email: "user@example.invalid", roleId: "role" }] as never[];
+    tables.IdentityState = [{ id: "platform", defaultRoleId: "role", ownerUserId: "user" }] as never[];
+    tables.PersonalWorkspace = [{ id: "workspace", ownerUserId: "user" }] as never[];
+    expect(() => validateBackup(makeBackup(tables))).toThrow(/pinned owner/);
+    tables.IdentityState = [{ id: "platform", defaultRoleId: "role" }] as never[];
+    tables.RolePermission = [{ id: "permission", roleId: "role", permissionKey: "*" }] as never[];
+    expect(() => validateBackup(makeBackup(tables))).toThrow();
+    tables.RolePermission = [];
+    tables.UserIdentity = [{ id: "identity", userId: "unknown-user", provider: "google", subject: "synthetic-subject", verifiedEmail: "user@example.invalid" }] as never[];
+    expect(() => validateBackup(makeBackup(tables))).toThrow(/identity binding/);
   });
 });

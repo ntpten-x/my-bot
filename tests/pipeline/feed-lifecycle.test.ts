@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ request: vi.fn(), open: vi.fn(), close: vi.fn() }));
 vi.mock("../../src/components/api", () => ({ api: mocks.request, ApiError: class extends Error {} }));
+vi.mock("../../src/components/layout/shell-chrome.module.css", () => ({ default: {} }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/feed", useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("../../src/components/product-bar", () => ({
   useProductBar: () => ({}), FollowedProducts: () => null,
@@ -87,7 +88,7 @@ it("aborts obsolete feed requests on filter change and aborts the last request o
 it("does not overlap a slow navigation badge read when visibility changes", async () => {
   let finish!: () => void;
   mocks.request.mockImplementation(() => new Promise(resolve => { finish = () => resolve({ unread: 3 }); }));
-  await act(async () => root.render(React.createElement(Shell, null, "content")));
+  await act(async () => root.render(React.createElement(Shell, { ownerName: "Synthetic Owner" }, "content")));
   expect(mocks.request.mock.calls[0][0]).toBe("/api/notifications?countOnly=1");
   await act(async () => {
     Object.defineProperty(document, "hidden", { value: true, configurable: true });

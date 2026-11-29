@@ -1,5 +1,5 @@
 // The Chrome extension shipped with this build: version from its manifest, zip built on demand (cached).
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync } from "node:fs";
 import path from "node:path";
 import manifest from "../../extension/manifest.json";
 import { createZip, type ZipEntry } from "./zip";
@@ -7,20 +7,26 @@ import { isLocalNetworkHost } from "./request-security";
 
 export const EXTENSION_VERSION: string = manifest.version;
 
-const SKIP = new Set(["fixtures", "node_modules", ".DS_Store"]);
+// Exact public runtime manifest, not a directory walk: a future .env, backup,
+// source map or extra script must not silently enter a downloadable package.
+export const EXTENSION_PUBLIC_FILES = [
+  "manifest.json", "install-config.json", "popup.html", "popup.js",
+  "background.js", "assist.js", "bridge.js", "browser-comment.js", "comment-worker.js",
+  "connect.js", "connect-page.js", "content.js", "fbtime.js", "focus.js", "identity.js",
+  "overlay.js", "parser.js", "quiet.js", "scrape.js", "selectors.js", "server-route.js", "tab-lifecycle.js",
+] as const;
 
 export function extensionFiles(root = path.join(process.cwd(), "extension"), apiBase?: string): ZipEntry[] {
   const out: ZipEntry[] = [];
-  const walk = (dir: string, prefix: string) => {
-    for (const name of readdirSync(dir).sort()) {
-      if (SKIP.has(name) || name.endsWith(".test.js")) continue;
-      const full = path.join(dir, name);
-      const rel = prefix ? `${prefix}/${name}` : name;
-      if (statSync(full).isDirectory()) walk(full, rel);
-      else out.push({ name: `mybot-extension/${rel}`, data: readFileSync(full) });
-    }
-  };
-  walk(root, "");
+  for (const name of EXTENSION_PUBLIC_FILES) {
+    const full = path.join(root, name);
+    if (!lstatSync(full).isFile()) throw new Error("Extension runtime files must be regular files, not symbolic links");
+    const fd = openSync(full, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
+    try {
+      if (!fstatSync(fd).isFile()) throw new Error("Invalid extension runtime file");
+      out.push({ name: `mybot-extension/${name}`, data: readFileSync(fd) });
+    } finally { closeSync(fd); }
+  }
   if (apiBase) {
     const url = new URL(apiBase);
     if (url.username || url.password || url.search || url.hash || url.pathname !== "/" || !(url.protocol === "https:" || (url.protocol === "http:" && isLocalNetworkHost(url.host)))) throw new Error("Invalid extension server origin");

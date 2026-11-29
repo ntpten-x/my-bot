@@ -1,5 +1,5 @@
 import { headers } from "next/headers";
-import { mfaRequiredForAccess } from "@/lib/session-policy";
+import { mfaRequiredForSession } from "@/lib/session-policy";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { Shell } from "@/components/shell";
@@ -10,10 +10,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Middleware only knows whether a cookie exists; never render owner pages on that alone.
   const session = await getSession();
   if (!session) redirect("/login");
-  if (mfaRequiredForAccess() && !session.mfaEnabled && (await headers()).get("x-mybot-path") !== "/settings/security") redirect("/settings/security");
+  if (mfaRequiredForSession(session) && !session.mfaEnabled && (await headers()).get("x-mybot-path") !== "/settings/security") redirect("/settings/security");
   return (
     <LiveUpdatesProvider>
-      <Shell><ExtensionAutoConnect />{children}</Shell>
+      <Shell ownerName={session.ownerName}><ExtensionAutoConnect />{children}</Shell>
     </LiveUpdatesProvider>
   );
 }

@@ -13,6 +13,7 @@ import { dbGuardStore } from "@/lib/login-guard-db";
 import { isWeakPassword } from "@/lib/password-policy";
 import { setPasswordWeak } from "@/lib/password-flag";
 import { authMutationError } from "@/lib/auth-request";
+import { passwordAuthError } from "@/lib/auth-mode";
 
 export const dynamic = "force-dynamic";
 
@@ -29,9 +30,13 @@ function locked(waitMs: number) {
 export async function POST(request: Request) {
   const mutationError = authMutationError(request); if (mutationError) return mutationError;
   const rateError = authRateError(request); if (rateError) return rateError;
+  const disabled = passwordAuthError(); if (disabled) return disabled;
   if (!(await ownerExists())) return json({ error: "ยังไม่ได้ตั้งรหัสผ่าน", needsSetup: true }, 409);
   const ip = requestIdentity(request);
-  const wait = await checkLogin(dbGuardStore, ip);
+  // A global brute-force lock must not let an unknown caller lock the owner
+  // out. Keep the per-client lock here; the owner can still complete a correct
+  // password + MFA login, which clears the global counter below.
+  const wait = await checkLogin(dbGuardStore, ip, new Date(), { global: false });
   if (wait > 0) return locked(wait);
   const parsed = bodySchema.safeParse(await readJson(request, 16_384).catch(() => null));
   if (!parsed.success) return json({ error: "กรอกชื่อผู้ใช้และรหัสผ่าน" }, 400);

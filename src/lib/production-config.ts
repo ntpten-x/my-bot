@@ -26,7 +26,10 @@ export function productionConfigChecks(env: NodeJS.ProcessEnv): ReadinessCheck[]
 
 export function assertProductionConfig(env: NodeJS.ProcessEnv = process.env) {
   if (env.NODE_ENV !== "production") return;
-  const required = new Set(["AI_KEY_SECRET", "DATABASE_URL", "DIRECT_URL"]);
+  // Web/worker runtime never migrates. Requiring the migration URL here forced
+  // operators to keep admin credentials in application processes.
+  // Deployment/migration readiness still reports DIRECT_URL separately above.
+  const required = new Set(["AI_KEY_SECRET", "DATABASE_URL", "DATABASE_URL_TLS"]);
   const failed = productionConfigChecks(env).filter(check => required.has(check.id) && check.status !== "PASS");
   if (failed.length) throw new Error(`Production configuration invalid: ${failed.map(check => check.id).join(", ")} (values hidden)`);
 }

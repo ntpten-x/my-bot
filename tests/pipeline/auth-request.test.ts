@@ -21,3 +21,23 @@ it("trusts local aliases only for a local installation, never an arbitrary publi
     vi.stubEnv("AUTH_URL", value); expect(() => authOrigins()).toThrow();
   }
 });
+it("rejects public plaintext credential requests, including a spoofed local Host", () => {
+  vi.stubEnv("AUTH_URL", "https://mybot.example");
+  for (const headers of [
+    { "content-type": "application/json" },
+    { "content-type": "application/json", host: "localhost:8001" },
+    { "content-type": "application/json", host: "192.168.1.40:8001" },
+  ]) {
+    expect(authMutationError(new Request("http://mybot.example/api/auth/login", { method: "POST", headers }))?.status).toBe(403);
+  }
+  expect(authMutationError(new Request("http://mybot.example/api/auth/login", {
+    method: "POST", headers: { "content-type": "application/json", "x-forwarded-proto": "https", origin: "https://mybot.example" },
+  }))).toBeNull();
+});
+it("accepts JSON parameters but not a MIME type that merely starts with application/json", () => {
+  vi.stubEnv("AUTH_URL", "https://mybot.example");
+  expect(authMutationError(req({ "content-type": "application/json; charset=utf-8" }))).toBeNull();
+  for (const type of ["application/jsonp", "application/json-evil", "application/json text/plain"]) {
+    expect(authMutationError(req({ "content-type": type }))?.status).toBe(415);
+  }
+});

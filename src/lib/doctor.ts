@@ -58,7 +58,7 @@ export function evaluateDoctor(facts: DoctorFacts): DoctorCheck[] {
     checks.push({ id: "env-db-kind", status: "FAIL", label: "DATABASE_URL ยังชี้ไปที่ไฟล์ SQLite", hint: "ระบบย้ายไป Supabase แล้ว ใส่ DATABASE_URL และ DIRECT_URL ของ Supabase ใน .env (ดู docs/SETUP.th.md)" });
   }
   if (facts.env.databaseKind === "postgres" && facts.env.directUrl === false) {
-    checks.push({ id: "env-direct", status: "WARN", label: "ไม่มี DIRECT_URL", hint: "ใส่ DIRECT_URL (Session pooler พอร์ต 5432) ใน .env ไม่งั้น prisma migrate อาจค้างผ่าน pgbouncer" });
+    checks.push({ id: "env-direct", status: "WARN", label: "ไม่มี DIRECT_URL ใน Process นี้", hint: "Web/Worker ไม่จำเป็นต้องมี Credentials Migration ให้กำหนด DIRECT_URL แยกเฉพาะคำสั่งดูแลฐาน เมื่อใช้ prisma migrate ไม่ใช้บัญชี Admin เป็น Runtime" });
   }
   checks.push(
     facts.env.port

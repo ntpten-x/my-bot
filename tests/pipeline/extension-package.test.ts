@@ -1,4 +1,7 @@
 import { expect, it } from "vitest";
+import { cpSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { tmpdir } from "node:os";
 import { extensionFiles, extensionZip } from "../../src/lib/extension-package";
 
 it("packages only public origin configuration and explicitly scoped install permissions", () => {
@@ -21,4 +24,25 @@ it("does not serve a cached bundle configured for another origin", () => {
   const one = extensionZip("https://one.example"), two = extensionZip("https://two.example");
   expect(one.equals(two)).toBe(false);
   expect(extensionZip("https://one.example").equals(one)).toBe(true);
+});
+it("never bundles extra credentials, backups or undeclared scripts from the extension directory", () => {
+  const root = mkdtempSync(path.join(process.platform === "win32" ? tmpdir() : "/tmp/opencode", "mybot-public-package-"));
+  try {
+    cpSync("extension", root, { recursive: true });
+    for (const name of [".env", "credentials.json", "backup.json", "unexpected.js", "background.js.map"]) {
+      writeFileSync(path.join(root, name), "SYNTHETIC_PRIVATE_MARKER");
+    }
+    const files = extensionFiles(root, "https://custom.example");
+    expect(files.some(file => file.data.includes(Buffer.from("SYNTHETIC_PRIVATE_MARKER")))).toBe(false);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+it.skipIf(process.platform === "win32")("refuses a symlink in an otherwise allowlisted runtime filename", () => {
+  const root = mkdtempSync("/tmp/opencode/mybot-public-package-");
+  try {
+    cpSync("extension", root, { recursive: true });
+    writeFileSync(path.join(root, "private.txt"), "SYNTHETIC_PRIVATE_MARKER");
+    unlinkSync(path.join(root, "background.js"));
+    symlinkSync(path.join(root, "private.txt"), path.join(root, "background.js"));
+    expect(() => extensionFiles(root)).toThrow();
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });

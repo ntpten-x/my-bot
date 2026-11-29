@@ -12,7 +12,7 @@ import { MobileNav } from "./mobile-nav";
 import { Main } from "./main";
 import { Footer } from "./footer";
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({ children, ownerName }: { children: React.ReactNode; ownerName: string }) {
   const pathname = usePathname();
   const router = useRouter();
   const [unread, setUnread] = useState(0);
@@ -78,11 +78,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen md:grid md:grid-cols-[260px_1fr]">
+    <div className="min-h-screen md:grid md:grid-cols-[244px_1fr]">
       <StepUpPrompt />
-      <Sidebar pathname={pathname} unread={unread} onLogout={() => void logout()} />
+      <Sidebar pathname={pathname} unread={unread} />
       <div className="min-w-0">
-        <Header open={navOpen} onToggle={toggleNav} menuButtonRef={menuButtonRef} />
+        <Header open={navOpen} onToggle={toggleNav} menuButtonRef={menuButtonRef} unread={unread} ownerName={ownerName} onLogout={() => void logout()} />
         <MobileNav
           open={navOpen}
           pathname={pathname}

@@ -6,6 +6,7 @@ import { pipeline } from "node:stream/promises";
 import { once } from "node:events";
 import { backupCipher } from "./backup-crypto";
 import { uploadBackup } from "./backup-upload";
+import { offHostBackupConfigured } from "./backup-storage";
 import { writeBackupJson } from "./backup-stream";
 import { createGzip, gzipSync } from "node:zlib";
 import path from "node:path";
@@ -30,7 +31,7 @@ export async function exportDatabase() {
 }
 
 export async function backupDatabase(name?: string) {
-  if (process.env.RENDER && !process.env.BACKUP_UPLOAD_URL) throw new Error("Cloud backup requires an off-host destination; configure BACKUP_UPLOAD_URL");
+  if (process.env.RENDER && !offHostBackupConfigured()) throw new Error("Cloud backup requires a configured off-host destination");
   const day = bangkokClock().day;
   const directory = path.resolve("data", "backups");
   await mkdir(directory, { recursive: true });

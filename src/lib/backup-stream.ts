@@ -2,10 +2,10 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { BACKUP_TABLES } from "./backup-format";
 
-/** Same v2 manifest as makeBackup, bounded pages and async compression downstream. */
+/** Same v3 manifest as makeBackup, bounded pages and async compression downstream. */
 export async function writeBackupJson(db: PrismaClient, write: (chunk: string) => Promise<void>) {
   await db.$transaction(async tx => {
-    await write('{"format":"mybot-backup","version":2,"createdAt":' + JSON.stringify(new Date().toISOString()) + ',"tables":{');
+    await write('{"format":"mybot-backup","version":3,"createdAt":' + JSON.stringify(new Date().toISOString()) + ',"tables":{');
     const manifest: Record<string, { count: number; sha256: string }> = {};
     for (const [index, name] of BACKUP_TABLES.entries()) {
       if (index) await write(","); await write(JSON.stringify(name) + ":[");

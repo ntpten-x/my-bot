@@ -4,6 +4,8 @@ import { getSettings, upsertSettings, type AppSettings } from "./settings";
 import { pruneSentKeys } from "./lease";
 import { bangkokClock, shouldSendSummary } from "./smart/summary";
 import { workerLog } from "./log";
+import { SESSION_IDLE_MS } from "./session-policy";
+import { LOGIN_POLICY } from "./login-guard";
 
 const DAY = 24 * 3600_000;
 
@@ -40,7 +42,9 @@ export async function retentionPreview(now = new Date()) {
   const settings = await getSettings();
   const policy = retentionPolicy(settings);
   const historyCut = new Date(now.getTime() - policy.postDays * DAY);
-  const [posts, leads, totalPosts, fetchLogs, scrapeRuns, notifications, tombstones] = await Promise.all([
+  const idleCut = new Date(now.getTime() - SESSION_IDLE_MS);
+  const guardCut = new Date(now.getTime() - LOGIN_POLICY.windowMs * 2);
+  const [posts, leads, totalPosts, fetchLogs, scrapeRuns, notifications, tombstones, sessions, loginGuards, pairingCodes] = await Promise.all([
     prisma.post.count({ where: expiredPostsWhere(policy, now) }),
     prisma.post.count({ where: { AND: [LEAD_WHERE, olderThan(historyCut)] } }),
     prisma.post.count(),
@@ -48,12 +52,15 @@ export async function retentionPreview(now = new Date()) {
     prisma.scrapeRun.count({ where: { createdAt: { lt: historyCut } } }),
     prisma.notification.count({ where: { createdAt: { lt: historyCut } } }),
     prisma.postTombstone.count({ where: { createdAt: { lt: new Date(now.getTime() - policy.tombstoneDays * DAY) } } }),
+    prisma.session.count({ where: { OR: [{ expiresAt: { lt: now } }, { lastSeenAt: { lt: idleCut } }] } }),
+    prisma.loginGuard.count({ where: { windowStart: { lt: guardCut }, OR: [{ lockedUntil: null }, { lockedUntil: { lt: now } }] } }),
+    prisma.extensionPairingCode.count({ where: { OR: [{ expiresAt: { lt: now } }, { usedAt: { not: null } }] } }),
   ]);
-  return { policy, posts, leadsKeptLonger: Math.max(0, leads - 0), totalPosts, fetchLogs, scrapeRuns, notifications, tombstones };
+  return { policy, posts, leadsKeptLonger: Math.max(0, leads - 0), totalPosts, fetchLogs, scrapeRuns, notifications, tombstones, sessions, loginGuards, pairingCodes };
 }
 
 export type RetentionResult = {
-  at: string; posts: number; fetchLogs: number; scrapeRuns: number; notifications: number; tombstones: number; sentKeys: number; more: boolean; policy: RetentionPolicy;
+  at: string; posts: number; fetchLogs: number; scrapeRuns: number; notifications: number; tombstones: number; sessions: number; loginGuards: number; pairingCodes: number; sentKeys: number; more: boolean; policy: RetentionPolicy;
 };
 
 /** Delete expired posts in batches (dependents cascade or are removed first), then trim old history. */
@@ -93,10 +100,17 @@ export async function purgeExpired(now = new Date(), options: { batchSize?: numb
   await prisma.autoCommentJob.updateMany({ where: { createdAt: { lt: auditCut }, status: { in: ["browser_observed", "sent", "dry_run", "cancelled", "failed", "unsupported"] } }, data: { message: "", lastError: "" } });
   await prisma.ingestReceipt.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - 14 * DAY) } } });
   await prisma.aiCache.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - 30 * DAY) } } });
+  const idleCut = new Date(now.getTime() - SESSION_IDLE_MS);
+  const guardCut = new Date(now.getTime() - LOGIN_POLICY.windowMs * 2);
+  const [sessions, loginGuards, pairingCodes] = await Promise.all([
+    prisma.session.deleteMany({ where: { OR: [{ expiresAt: { lt: now } }, { lastSeenAt: { lt: idleCut } }] } }),
+    prisma.loginGuard.deleteMany({ where: { windowStart: { lt: guardCut }, OR: [{ lockedUntil: null }, { lockedUntil: { lt: now } }] } }),
+    prisma.extensionPairingCode.deleteMany({ where: { OR: [{ expiresAt: { lt: now } }, { usedAt: { not: null } }] } }),
+  ]);
   const sentBefore = await prisma.sentKey.count();
   await pruneSentKeys(Math.max(30, policy.postDays));
   const sentKeys = sentBefore - (await prisma.sentKey.count());
-  return { at: now.toISOString(), posts, fetchLogs: fetchLogs.count, scrapeRuns: scrapeRuns.count, notifications: notifications.count, tombstones: tombstones.count, sentKeys: Math.max(0, sentKeys), more, policy };
+  return { at: now.toISOString(), posts, fetchLogs: fetchLogs.count, scrapeRuns: scrapeRuns.count, notifications: notifications.count, tombstones: tombstones.count, sessions: sessions.count, loginGuards: loginGuards.count, pairingCodes: pairingCodes.count, sentKeys: Math.max(0, sentKeys), more, policy };
 }
 
 /** Leader worker: once a day at 03:30 Bangkok (catches up if the worker was down). */
@@ -110,7 +124,7 @@ export async function maybeRunRetention(now = new Date()) {
     const result = await purgeExpired(now);
     await upsertSettings({ retention_last_result: JSON.stringify(result), retention_retry_after: "", ...(result.more ? {} : { retention_last_day: clock.day }) });
     await workerLog({
-      message: `ลบข้อมูลเก่าอัตโนมัติ: โพสต์ ${result.posts} (เกิน ${result.policy.postDays} วัน, ลีดเกิน ${result.policy.leadDays} วัน) บันทึกดึง ${result.fetchLogs} รอบอ่าน ${result.scrapeRuns} แจ้งเตือน ${result.notifications}${result.more ? " — ยังเหลือ จะลบต่อพรุ่งนี้" : ""}`,
+      message: `ลบข้อมูลเก่าอัตโนมัติ: โพสต์ ${result.posts} (เกิน ${result.policy.postDays} วัน, ลีดเกิน ${result.policy.leadDays} วัน) บันทึกดึง ${result.fetchLogs} รอบอ่าน ${result.scrapeRuns} แจ้งเตือน ${result.notifications} session ${result.sessions} lockout ${result.loginGuards}${result.more ? " — ยังเหลือ จะลบต่อพรุ่งนี้" : ""}`,
     }).catch(() => undefined);
     return result;
   } catch (error) {

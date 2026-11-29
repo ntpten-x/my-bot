@@ -2,7 +2,12 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { request } from "node:https";
+import { backupStorageMode } from "./backup-storage";
+import { uploadSupabaseBackup } from "./supabase-backup";
 export async function uploadBackup(file: string, objectKey: string) {
+  const mode = backupStorageMode();
+  if (mode === "supabase") return uploadSupabaseBackup(file, objectKey);
+  if (mode === "local") return null;
   const configured = process.env.BACKUP_UPLOAD_URL;
   if (!configured) return null;
   const url = new URL(configured);

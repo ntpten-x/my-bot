@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, Input, Label } from "@/components/ui";
 import { ApiError, api } from "@/components/api";
+import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
 
 export default function SetupPage() {
   const router = useRouter();
@@ -19,7 +20,8 @@ export default function SetupPage() {
     fetch("/api/auth/status")
       .then((response) => response.json())
       .then((data) => {
-        if (data.authenticated) router.replace("/feed");
+        if (data.passwordLoginEnabled === false) router.replace("/login");
+        else if (data.authenticated) router.replace("/feed");
         else if (!data.needsSetup) router.replace("/login");
         else setReady(true);
       })
@@ -46,7 +48,7 @@ export default function SetupPage() {
       <p className="text-xs tracking-[0.18em] text-accent">ครั้งแรกบนเครื่องนี้</p>
       <h1 className="mt-2 text-3xl font-semibold">ตั้งรหัสผ่านเจ้าของ</h1>
       <p className="mt-2 text-sm leading-6 text-muted">
-        MY-BOT ไม่มีสมัครสมาชิกและไม่มีระบบเก็บเงิน รหัสนี้ใช้เปิดหน้าเว็บบนเครื่องคุณเท่านั้น อย่างน้อย 8 ตัว
+        MY-BOT ไม่มีสมัครสมาชิกและไม่มีระบบเก็บเงิน รหัสนี้ใช้เปิดหน้าเว็บบนเครื่องคุณเท่านั้น อย่างน้อย {MIN_PASSWORD_LENGTH} ตัว พร้อมตัวเลขและตัวพิมพ์ใหญ่หรือสัญลักษณ์
       </p>
       <Card className="mt-6">
         {ready ? (
@@ -57,14 +59,14 @@ export default function SetupPage() {
             </div>
             <div>
               <Label htmlFor="password">รหัสผ่าน</Label>
-              <Input id="password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} />
+              <Input id="password" type="password" autoComplete="new-password" required minLength={MIN_PASSWORD_LENGTH} maxLength={200} value={password} onChange={(event) => setPassword(event.target.value)} />
             </div>
             <div>
               <Label htmlFor="confirm">ยืนยันรหัสผ่าน</Label>
-              <Input id="confirm" type="password" value={confirm} onChange={(event) => setConfirm(event.target.value)} />
+              <Input id="confirm" type="password" autoComplete="new-password" required minLength={MIN_PASSWORD_LENGTH} maxLength={200} value={confirm} onChange={(event) => setConfirm(event.target.value)} />
             </div>
             <div><Label htmlFor="bootstrap-token">รหัสตั้งระบบครั้งแรก (BOOTSTRAP_TOKEN บนเซิร์ฟเวอร์; ต้องใช้ใน production รวมถึง local production)</Label><Input id="bootstrap-token" type="password" autoComplete="off" value={bootstrapToken} onChange={event => setBootstrapToken(event.target.value)} /></div>
-            {error ? <p className="text-sm text-danger">{error}</p> : null}
+            {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
             <Button type="submit" disabled={busy} className="w-full">
               {busy ? "กำลังบันทึก..." : "เริ่มใช้ MY-BOT"}
             </Button>

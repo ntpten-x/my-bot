@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button, Card, Input, Label } from "@/components/ui";
+import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
 
 export default function ResetPasswordPage() {
   const router = useRouter();
@@ -19,7 +20,8 @@ export default function ResetPasswordPage() {
     fetch("/api/auth/status")
       .then((response) => response.json())
       .then((data) => {
-        if (data.authenticated) router.replace("/feed");
+        if (data.passwordLoginEnabled === false) router.replace("/login");
+        else if (data.authenticated) router.replace("/feed");
         else if (data.needsSetup) router.replace("/setup");
         else setReady(true);
       })
@@ -59,7 +61,7 @@ export default function ResetPasswordPage() {
       <p className="text-xs tracking-[0.18em] text-accent">MY-BOT</p>
       <h1 className="mt-2 text-3xl font-semibold">รีเซ็ตรหัสผ่าน</h1>
       <p className="mt-2 text-sm leading-6 text-muted">
-        ใช้รหัสตั้งระบบครั้งแรก (`BOOTSTRAP_TOKEN` บนเซิร์ฟเวอร์) เพื่อตั้งรหัสเจ้าของใหม่ ข้อมูลลีดยังอยู่ localhost เว้นช่องนี้ได้
+        ใช้รหัสตั้งระบบครั้งแรก (`BOOTSTRAP_TOKEN` บนเซิร์ฟเวอร์) เพื่อตั้งรหัสเจ้าของใหม่ ข้อมูลลีดยังอยู่ ระบบต้องมี token นี้ทุก host รวมถึง localhost
       </p>
       <Card className="mt-6">
         {ready ? (
@@ -70,6 +72,9 @@ export default function ResetPasswordPage() {
                 id="bootstrap-token"
                 type="password"
                 autoComplete="off"
+                required
+                minLength={24}
+                maxLength={256}
                 value={bootstrapToken}
                 onChange={(event) => setBootstrapToken(event.target.value)}
               />
@@ -79,6 +84,10 @@ export default function ResetPasswordPage() {
               <Input
                 id="password"
                 type="password"
+                autoComplete="new-password"
+                required
+                minLength={MIN_PASSWORD_LENGTH}
+                maxLength={200}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 autoFocus
@@ -89,11 +98,15 @@ export default function ResetPasswordPage() {
               <Input
                 id="confirm"
                 type="password"
+                autoComplete="new-password"
+                required
+                minLength={MIN_PASSWORD_LENGTH}
+                maxLength={200}
                 value={confirm}
                 onChange={(event) => setConfirm(event.target.value)}
               />
             </div>
-            {error ? <p className="text-sm text-danger">{error}</p> : null}
+            {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
             <div><Label>Authenticator หรือ recovery code (เมื่อเปิด MFA)</Label><Input autoComplete="one-time-code" maxLength={64} value={code} onChange={event => setCode(event.target.value)} /></div>
             <Button type="submit" disabled={busy} className="w-full">
               {busy ? "กำลังบันทึก..." : "ตั้งรหัสผ่านใหม่"}

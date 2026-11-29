@@ -9,13 +9,16 @@ import { AuthSessions } from "@/components/auth-sessions";
 
 export default function SecurityPage() {
   const [weak, setWeak] = useState(false);
+  const [passwordEnabled, setPasswordEnabled] = useState(true);
   const [form, setForm] = useState({ current: "", next: "", confirm: "" });
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [sessionRefresh, setSessionRefresh] = useState(0);
 
   useEffect(() => {
-    api<{ weak: boolean }>("/api/auth/change-password").then((d) => setWeak(d.weak)).catch(() => undefined);
+    api<{ weak: boolean; passwordLoginEnabled?: boolean }>("/api/auth/change-password").then((d) => {
+      setWeak(d.weak); setPasswordEnabled(d.passwordLoginEnabled !== false);
+    }).catch(() => undefined);
   }, []);
 
   async function save(event: FormEvent) {
@@ -47,7 +50,7 @@ export default function SecurityPage() {
           <p className="text-sm">เว็บนี้เปิดบนอินเทอร์เน็ตได้ แนะนำให้เปลี่ยนเป็นรหัสที่ยาวอย่างน้อย 12 ตัว มีตัวอักษร ตัวเลข และตัวพิมพ์ใหญ่หรือสัญลักษณ์</p>
         </Card>
       )}
-      <Card>
+      {passwordEnabled ? <Card>
         <form onSubmit={save} className="max-w-md space-y-3">
           <h2 className="font-semibold">เปลี่ยนรหัสผ่าน</h2>
           <div><Label>รหัสผ่านปัจจุบัน</Label><Input type="password" autoComplete="current-password" value={form.current} onChange={(e) => setForm({ ...form, current: e.target.value })} /></div>
@@ -58,7 +61,7 @@ export default function SecurityPage() {
           {message && <p className="text-sm">{message}</p>}
         </form>
         <p className="mt-4 text-xs text-muted">ล็อกอินผิด 5 ครั้งใน 15 นาที จะถูกล็อก 15 นาที</p>
-      </Card>
+      </Card> : <Card><p className="font-semibold">Google Login เท่านั้น</p><p className="mt-2 text-sm text-muted">ปิด Password Login และ Password Reset ที่ API แล้ว การกู้คืนต้องทำผ่านผู้ดูแลเครื่องตามคู่มือ ไม่ใช้ฟอร์มสาธารณะ</p></Card>}
       <SecurityControls />
       <AuthSessions refreshKey={sessionRefresh} />
     </div>

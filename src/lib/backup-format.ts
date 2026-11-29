@@ -1,18 +1,20 @@
 import { appendSecurityAudit } from "./security-audit";
 import { createHash } from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
+import { validatePermissions } from "./identity/permissions";
 
 /** All tables, including transient state (Lease is exported but never replayed). */
+export const IDENTITY_BACKUP_TABLES = ["AccessRole", "AppUser", "UserIdentity", "PersonalWorkspace", "RolePermission", "IdentityState"] as const;
 export const BACKUP_TABLES = [
-  "Owner", "Session", "Product", "Source", "Category", "Post", "AiJob", "OcrCache", "Feedback", "PreferenceWeight",
+  "Owner", ...IDENTITY_BACKUP_TABLES, "Session", "Product", "Source", "Category", "Post", "AiJob", "OcrCache", "Feedback", "PreferenceWeight",
   "Summary", "Keyword", "Note", "Notification", "Setting", "AiCache", "FetchTask", "ParseSample", "FetchLog",
   "ReplyTemplate", "AutomationRule", "RuleHit", "ReplyQueueItem", "FbAccount", "ExtensionHeartbeat", "PostTombstone",
   "LabelCorrection", "AiProvider", "ExtensionPairingCode", "ExtensionDevice", "LoginGuard", "ScrapeRun", "Lease", "SentKey",
   "AutoCommentRule", "AutoCommentTemplate", "AutoCommentJob", "AutoCommentLog", "AutoCommentEvaluation", "IngestReceipt",
 ] as const;
 type Row = Record<string, unknown>;
-/** Retired authentication tables; never back up their obsolete credentials. */
-export const DERIVED_AUTH_TABLES = ["AuthUser", "AuthSession", "AuthAccount", "AuthVerification", "AuthRateLimit", "RecoveryCode", "SecurityAudit", "SecurityAuditHead"] as const;
+/** Retired/ephemeral credentials and the independently exported security audit. */
+export const DERIVED_AUTH_TABLES = ["AuthUser", "AuthSession", "AuthAccount", "AuthVerification", "AuthRateLimit", "RecoveryCode", "SecurityAudit", "SecurityAuditHead", "MemberSession", "GoogleOAuthAttempt", "GoogleLoginChallenge"] as const;
 type Tables = Record<string, Row[]>;
 type Delegate = { findMany(): Promise<Row[]>; createMany(args: { data: Row[] }): Promise<unknown>; deleteMany(): Promise<unknown>; count(): Promise<number> };
 const models = new Map(Prisma.dmmf.datamodel.models.map(model => [model.name, model]));
@@ -21,7 +23,7 @@ const checksum = (rows: Row[]) => createHash("sha256").update(JSON.stringify(row
 
 export function makeBackup(tables: Tables) {
   return {
-    format: "mybot-backup", version: 2, createdAt: new Date().toISOString(), tables,
+    format: "mybot-backup", version: 3, createdAt: new Date().toISOString(), tables,
     manifest: Object.fromEntries(BACKUP_TABLES.map(name => [name, { count: tables[name]?.length, sha256: checksum(tables[name] ?? []) }])),
   };
 }
@@ -30,9 +32,11 @@ export function makeBackup(tables: Tables) {
 export function validateBackup(input: unknown, allowLegacy = false): Tables {
   if (!input || typeof input !== "object") throw new Error("Invalid backup");
   const data = input as ReturnType<typeof makeBackup>;
-  if (data.format !== "mybot-backup" || ![1, 2].includes(data.version) || !data.tables || typeof data.tables !== "object") throw new Error("Unsupported backup format");
+  if (data.format !== "mybot-backup" || ![1, 2, 3].includes(data.version) || !data.tables || typeof data.tables !== "object") throw new Error("Unsupported backup format");
   if (data.version === 1 && !allowLegacy) throw new Error("Legacy backup: use --allow-legacy after reviewing missing tables");
   const legacyAutoTables = allowLegacy && BACKUP_TABLES.filter(name => name.startsWith("AutoComment"))
+    .every(name => data.tables[name] === undefined && data.manifest?.[name] === undefined);
+  const legacyIdentity = allowLegacy && data.version < 3 && IDENTITY_BACKUP_TABLES
     .every(name => data.tables[name] === undefined && data.manifest?.[name] === undefined);
   const tables: Tables = {};
   for (const name of Object.keys(data.tables)) if (!models.has(name)) throw new Error("Backup contains an unknown table");
@@ -40,9 +44,10 @@ export function validateBackup(input: unknown, allowLegacy = false): Tables {
     const rows = data.tables[name];
     const legacyEvaluation = allowLegacy && ["AutoCommentEvaluation", "IngestReceipt"].includes(name) && rows === undefined && data.manifest?.[name] === undefined;
     const legacyAutoTable = legacyAutoTables && name.startsWith("AutoComment") && rows === undefined;
-    if (!Array.isArray(rows) && !(data.version === 1 && allowLegacy && rows === undefined) && !legacyAutoTable && !legacyEvaluation) throw new Error(`Missing backup table: ${name}`);
+    const legacyIdentityTable = legacyIdentity && (IDENTITY_BACKUP_TABLES as readonly string[]).includes(name);
+    if (!Array.isArray(rows) && !(data.version === 1 && allowLegacy && rows === undefined) && !legacyAutoTable && !legacyEvaluation && !legacyIdentityTable) throw new Error(`Missing backup table: ${name}`);
     tables[name] = rows ?? [];
-    if (data.version === 2 && !legacyAutoTable && !legacyEvaluation) {
+    if (data.version >= 2 && !legacyAutoTable && !legacyEvaluation && !legacyIdentityTable) {
       const entry = data.manifest?.[name];
       if (!entry || entry.count !== rows.length || entry.sha256 !== checksum(rows)) throw new Error(`Backup integrity check failed: ${name}`);
     }
@@ -64,6 +69,33 @@ export function validateBackup(input: unknown, allowLegacy = false): Tables {
         keys.add(key);
       }
     }
+  }
+  // Validate the new authority graph before any delete/insert begins. Checksums
+  // detect corruption, not malicious or internally inconsistent identity links.
+  const roles = new Set(tables.AccessRole.map(row => row.id));
+  const users = new Map(tables.AppUser.map(row => [row.id, row]));
+  const owners = new Set(tables.Owner.map(row => row.id));
+  if (tables.IdentityState.length > 1) throw new Error("Invalid identity platform state");
+  const state = tables.IdentityState[0];
+  if (state && (state.id !== "platform" || !roles.has(state.defaultRoleId))) throw new Error("Invalid default role binding");
+  if (users.size && !state) throw new Error("Missing identity platform state");
+  for (const roleId of roles) {
+    validatePermissions(tables.RolePermission.filter(row => row.roleId === roleId).map(row => String(row.permissionKey)));
+  }
+  for (const permission of tables.RolePermission) if (!roles.has(permission.roleId)) throw new Error("Unknown permission role");
+  for (const user of users.values()) {
+    if (!roles.has(user.roleId) || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(user.email))) throw new Error("Invalid identity user");
+    if (user.legacyOwnerId && (!owners.has(user.legacyOwnerId) || state?.ownerUserId !== user.id)) throw new Error("Invalid legacy owner binding");
+    if (tables.PersonalWorkspace.filter(row => row.ownerUserId === user.id).length !== 1) throw new Error("Invalid personal workspace binding");
+  }
+  if (state?.ownerUserId && !users.get(state.ownerUserId)?.legacyOwnerId) throw new Error("Invalid pinned owner binding");
+  for (const workspace of tables.PersonalWorkspace) if (!users.has(workspace.ownerUserId)) throw new Error("Unknown workspace owner");
+  const subjects = new Set<string>();
+  for (const identity of tables.UserIdentity) {
+    if (!users.has(identity.userId) || identity.provider !== "google" || !/^[A-Za-z0-9_-]{1,255}$/.test(String(identity.subject))) throw new Error("Invalid Google identity binding");
+    const key = `${identity.provider}:${identity.subject}`;
+    if (subjects.has(key)) throw new Error("Duplicate Google subject");
+    subjects.add(key);
   }
   // Parent categories must exist; order inserts for immediate FK constraints.
   const pending = [...tables.Category];
@@ -97,6 +129,9 @@ export async function restoreDatabase(db: PrismaClient, input: unknown, allowLeg
     const active = await tx.$queryRaw<unknown[]>`SELECT 1 FROM "Lease" WHERE "expiresAt" > (clock_timestamp() AT TIME ZONE 'UTC') LIMIT 1`;
     if (active.length) throw new Error("Stop all MY-BOT workers and wait for the lease to expire before restoring");
     // Clear obsolete authentication credentials retained for rollback compatibility.
+    await tx.googleLoginChallenge.deleteMany();
+    await tx.googleOAuthAttempt.deleteMany();
+    await tx.memberSession.deleteMany();
     await tx.recoveryCode.deleteMany();
     await tx.authUser.deleteMany();
     await tx.authVerification.deleteMany();
@@ -109,6 +144,8 @@ export async function restoreDatabase(db: PrismaClient, input: unknown, allowLeg
         const copy = { ...row };
         for (const field of dates) if (copy[field] != null && !(copy[field] instanceof Date)) copy[field] = new Date(String(copy[field]));
         if (name === "Owner") { copy.authVersion = Number(copy.authVersion || 1) + 1; copy.mfaPendingSecret = null; copy.mfaPendingExpiresAt = null; }
+        if (name === "AppUser") { copy.authVersion = Number(copy.authVersion || 1) + 1; if (!copy.legacyOwnerId) copy.status = "pending"; }
+        if (name === "PersonalWorkspace") copy.status = "pending";
         if (name === "ExtensionDevice") copy.revokedAt = new Date();
         if (name === "Post") delete copy.sortAt; // generated by Postgres
         if (name === "Post" && ["pending_new", "pending_edit"].includes(String(copy.processingState))) {

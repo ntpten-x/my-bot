@@ -63,6 +63,26 @@ describe("login lockout", () => {
     await recordLogin(store, "9.9.9.9", false, now);
     expect(await checkLogin(store, "9.9.9.9", now)).toBe(0);
   });
+
+  it("keeps auxiliary lockout scopes from locking the owner's login", async () => {
+    const store = memoryGuardStore();
+    const now = new Date();
+    for (let i = 0; i < LOGIN_POLICY.globalFailures; i += 1) {
+      await recordLogin(store, `pair:device-${i}`, false, now, { global: false });
+    }
+    expect(await checkLogin(store, "owner-address", now)).toBe(0);
+  });
+
+  it("lets a successful owner login clear a global lock", async () => {
+    const store = memoryGuardStore();
+    const now = new Date();
+    for (let i = 0; i < LOGIN_POLICY.globalFailures; i += 1) {
+      await recordLogin(store, `attacker-${i}`, false, now);
+    }
+    expect(await checkLogin(store, "owner-address", now)).toBeGreaterThan(0);
+    await recordLogin(store, "owner-address", true, now);
+    expect(await checkLogin(store, "owner-address", now)).toBe(0);
+  });
 });
 
 describe("extension pairing", () => {

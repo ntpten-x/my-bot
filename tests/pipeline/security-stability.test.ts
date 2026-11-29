@@ -25,7 +25,7 @@ describe("security and recovery regression gates", () => {
 
   it("accounts for every model in the backup format", () => {
     expect(models.filter(model => ![...BACKUP_TABLES, ...DERIVED_AUTH_TABLES].includes(model as never))).toEqual([]);
-    expect(DERIVED_AUTH_TABLES).toEqual(["AuthUser", "AuthSession", "AuthAccount", "AuthVerification", "AuthRateLimit", "RecoveryCode", "SecurityAudit", "SecurityAuditHead"]);
+    expect(DERIVED_AUTH_TABLES).toEqual(["AuthUser", "AuthSession", "AuthAccount", "AuthVerification", "AuthRateLimit", "RecoveryCode", "SecurityAudit", "SecurityAuditHead", "MemberSession", "GoogleOAuthAttempt", "GoogleLoginChallenge"]);
   });
 
   it("captures only the secret, including an empty answer, without capturing the prompt", () => {
@@ -37,6 +37,18 @@ describe("security and recovery regression gates", () => {
       });
       expect(result).toBe(answer);
     }
+  });
+
+  it("keeps Google secret entry ASCII, masked and off the child process command line", () => {
+    const script = readFileSync("scripts/windows/set-google-secret.ps1", "utf8");
+    expect([...script].every(char => char.charCodeAt(0) < 128)).toBe(true);
+    expect(script).toContain('Read-Host "New Google client secret" -AsSecureString');
+    expect(script).toContain("$process.StandardInput.Write($value)");
+    expect(script).toContain("ZeroFreeBSTR");
+    expect(script).toContain('Set-PrivateEnv "GOOGLE_LOGIN_ENABLED" "0"');
+    expect(script).not.toMatch(/Write-(?:Host|Output|Error).*\$(?:plain|value|secret)\b/);
+    const args = script.split("\n").find(line => line.includes("$info.Arguments"));
+    expect(args).not.toMatch(/\$(?:plain|value|secret)\b/);
   });
 
   it("keeps shell metacharacters literal and does not expose values in argv", () => {

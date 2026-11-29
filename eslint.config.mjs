@@ -15,6 +15,9 @@ const eslintConfig = [
     ignores: [
       "node_modules/**",
       ".next/**",
+      ".next-dev/**",
+      // Other worktrees (and their generated builds) have their own lint scope.
+      ".worktrees/**",
       "out/**",
       "build/**",
       "next-env.d.ts",

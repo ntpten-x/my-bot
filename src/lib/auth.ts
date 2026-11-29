@@ -10,6 +10,8 @@ import { getSettings } from "./settings";
 import { SESSION_COOKIE } from "./auth-cookie";
 import { isHttpsRequest, isLocalRequest, transportAllowed } from "./request-security";
 import { verifyDeviceToken } from "./extension-devices";
+import { trustedClientAddress } from "./client-identity";
+import { passwordLoginEnabled } from "./auth-mode";
 
 export { SESSION_COOKIE };
 const WINDOW_MS = 10 * 60 * 1000;
@@ -59,21 +61,34 @@ function sessionSignature(value: string) {
   return createHmac("sha256", key).update(`mybot-session-v1:${value}`).digest("hex");
 }
 export function validSessionToken(token: string) {
-  if (!/^[a-f0-9]{64}\.[a-f0-9]{64}$/.test(token)) return process.env.AUTH_ALLOW_LEGACY_SESSIONS === "1" && /^[a-f0-9]{64}$/.test(token);
+  if (!/^(?:google:[A-Za-z0-9_-]{1,342}:[1-9][0-9]{0,8}:)?[a-f0-9]{64}\.[a-f0-9]{64}$/.test(token)) return process.env.AUTH_ALLOW_LEGACY_SESSIONS === "1" && /^[a-f0-9]{64}$/.test(token);
   const [value, signature] = token.split(".");
   return timingSafeEqual(Buffer.from(signature), Buffer.from(sessionSignature(value)));
 }
-export async function createSession(ownerId: string, expectedHash?: string, proof?: { version: number; mfaVerifiedAt: Date }) {
-  const value = randomBytes(32).toString("hex");
+export async function createSession(ownerId: string, expectedHash?: string, proof?: { version: number; mfaVerifiedAt: Date }, identity?: { userId: string; authVersion: number; ownerVersion: number }) {
+  if (!identity && !passwordLoginEnabled()) throw new Error("Password authentication disabled");
+  // Sign the authentication method, identity and revision along with the random
+  // credential. Never infer Google authentication from an unsigned cookie/flag,
+  // and never mark a Google-only login as having verified the local TOTP.
+  const nonce = randomBytes(32).toString("hex");
+  const value = identity ? `google:${Buffer.from(identity.userId).toString("base64url")}:${identity.authVersion}:${nonce}` : nonce;
   const token = `${value}.${sessionSignature(value)}`;
   const expiresAt = new Date(Date.now() + SESSION_ABSOLUTE_MS);
   await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "Owner" WHERE id=${ownerId} FOR UPDATE`;
     const owner = await tx.owner.findUnique({ where: { id: ownerId } });
     if (!owner || (expectedHash && owner.passwordHash !== expectedHash)) throw new Error("Credentials changed during login");
-    if (owner.mfaSecret && (!proof || proof.version !== owner.authVersion)) throw new Error("Second factor required");
+    if (identity) {
+      const [user, state] = await Promise.all([
+        tx.appUser.findUnique({ where: { id: identity.userId } }),
+        tx.identityState.findUnique({ where: { id: "platform" } }),
+      ]);
+      if (!user || user.status !== "active" || user.authVersion !== identity.authVersion || user.legacyOwnerId !== ownerId
+        || state?.ownerUserId !== user.id || owner.authVersion !== identity.ownerVersion) throw new Error("Google identity changed during login");
+    }
+    if (!identity && owner.mfaSecret && (!proof || proof.version !== owner.authVersion)) throw new Error("Second factor required");
     await tx.session.create({ data: { ownerId, token: sessionDigest(token), expiresAt, authVersion: owner.authVersion, mfaVerifiedAt: proof?.mfaVerifiedAt ?? null } });
-    await appendSecurityAudit("login.success", ownerId, "success", tx);
+    await appendSecurityAudit("login.success", ownerId, identity ? "google" : "success", tx);
   });
   return token;
 }
@@ -90,13 +105,27 @@ export const getSession = cache(async function getSession() {
   const token = jar.get(SESSION_COOKIE)?.value;
   if (!token) return null;
   if (!validSessionToken(token)) return null;
-  const include = { owner: { select: { authVersion: true, mfaSecret: true } } } as const;
+  if (!passwordLoginEnabled() && !token.startsWith("google:")) return null;
+  const include = { owner: { select: { authVersion: true, mfaSecret: true, username: true } } } as const;
   const found = await prisma.session.findUnique({ where: { token: sessionDigest(token) }, include })
     ?? (process.env.AUTH_ALLOW_LEGACY_SESSIONS === "1" ? await prisma.session.findUnique({ where: { token }, include }) : null);
   if (!found) return null;
   const { owner, ...session } = found;
-  if (!sessionIsActive(session, owner)) return null;
-  return { ...session, mfaEnabled: Boolean(owner.mfaSecret) };
+  const googleAuthenticated = token.startsWith("google:");
+  let ownerName = owner.username;
+  if (googleAuthenticated) {
+    const [, encodedUserId, version] = token.split(":");
+    const userId = Buffer.from(encodedUserId, "base64url").toString("utf8");
+    const [user, state] = await Promise.all([
+      prisma.appUser.findUnique({ where: { id: userId } }),
+      prisma.identityState.findUnique({ where: { id: "platform" } }),
+    ]);
+    if (!user || user.status !== "active" || user.authVersion !== Number(version)
+      || user.legacyOwnerId !== session.ownerId || state?.ownerUserId !== user.id) return null;
+    ownerName = user.displayName.trim() || owner.username;
+  }
+  if (!sessionIsActive(session, owner, Date.now(), googleAuthenticated)) return null;
+  return { ...session, ownerName, mfaEnabled: Boolean(owner.mfaSecret), authenticationMethod: googleAuthenticated ? "google" as const : "password" as const };
 });
 
 export async function destroySession() {
@@ -116,8 +145,8 @@ export async function requireExtensionToken(header: string | null, request?: Req
   if (!token) return false;
   if (request && !transportAllowed(request.headers, request.url)) return false;
   if (token.startsWith("mbd_")) {
-    const ip = request ? clientIp(request.headers.get("x-forwarded-for")) : "";
-    return Boolean(await verifyDeviceToken(token, { ip }));
+    const ip = request ? trustedClientAddress(request) : null;
+    return Boolean(await verifyDeviceToken(token, { ip: ip ?? "" }));
   }
   if (process.env.AUTH_ALLOW_LEGACY_EXTENSION_TOKEN !== "1" || (request && !isLocalRequest(request.headers, request.url))) return false;
   const settings = await getSettings();
@@ -127,8 +156,4 @@ export async function requireExtensionToken(header: string | null, request?: Req
   const right = Buffer.from(expected);
   if (left.length !== right.length) return false;
   return timingSafeEqual(left, right);
-}
-
-export function clientIp(header: string | null) {
-  return header?.split(",")[0]?.trim() || "local";
 }

@@ -22,6 +22,8 @@ model Owner {
   mfaLastStep  Int       @default(-1)
   recoveryCodes RecoveryCode[]
   sessions     Session[]
+  appUser      AppUser?
+  googleChallenges GoogleLoginChallenge[]
 }
 
 model Session {
@@ -828,4 +830,116 @@ model IngestReceipt {
   createdAt DateTime @default(now())
   @@unique([deviceKey, batchId, itemId])
   @@index([createdAt])
+}
+
+// Multi-user foundation. MemberSession deliberately cannot authenticate legacy
+// business APIs until every business table/worker/device is workspace-scoped.
+model AccessRole {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String   @default("")
+  revision    Int      @default(1)
+  protected   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  permissions RolePermission[]
+  users       AppUser[]
+  defaultFor  IdentityState[]
+}
+
+model RolePermission {
+  id            String @id @default(cuid())
+  roleId        String
+  permissionKey String
+  role          AccessRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  @@unique([roleId, permissionKey])
+}
+
+model AppUser {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  displayName   String   @default("")
+  status        String   @default("pending")
+  authVersion   Int      @default(1)
+  revision      Int      @default(1)
+  roleId        String
+  role          AccessRole @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  legacyOwnerId String?  @unique
+  legacyOwner   Owner?   @relation(fields: [legacyOwnerId], references: [id], onDelete: SetNull)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  lastLoginAt   DateTime?
+  identities    UserIdentity[]
+  workspace     PersonalWorkspace?
+  sessions      MemberSession[]
+  googleChallenges GoogleLoginChallenge[]
+  platformOwner IdentityState?
+  @@index([status, createdAt])
+}
+
+model PersonalWorkspace {
+  id          String @id @default(cuid())
+  ownerUserId String @unique
+  owner       AppUser @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
+  status      String @default("pending")
+  createdAt   DateTime @default(now())
+}
+
+model UserIdentity {
+  id            String @id @default(cuid())
+  userId        String
+  user          AppUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider      String
+  subject       String
+  verifiedEmail String
+  createdAt     DateTime @default(now())
+  @@unique([provider, subject])
+  @@index([userId])
+}
+
+model IdentityState {
+  id              String @id @default("platform")
+  ownerUserId     String? @unique
+  owner           AppUser? @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
+  defaultRoleId   String
+  defaultRole     AccessRole @relation(fields: [defaultRoleId], references: [id], onDelete: Restrict)
+  revision        Int @default(1)
+}
+
+model GoogleOAuthAttempt {
+  stateHash    String @id
+  browserHash  String
+  verifierEnc  String
+  callbackUrl  String
+  expiresAt    DateTime
+  consumedAt   DateTime?
+  createdAt    DateTime @default(now())
+  @@index([expiresAt])
+}
+
+model GoogleLoginChallenge {
+  tokenHash           String @id
+  ownerId             String
+  owner               Owner @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  userId              String
+  user                AppUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expectedAuthVersion Int
+  userAuthVersion     Int
+  attempts            Int @default(0)
+  expiresAt           DateTime
+  consumedAt          DateTime?
+  createdAt           DateTime @default(now())
+  @@index([expiresAt])
+}
+
+model MemberSession {
+  tokenHash   String @id
+  userId      String
+  user        AppUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  authVersion Int
+  expiresAt   DateTime
+  lastSeenAt  DateTime @default(now())
+  createdAt   DateTime @default(now())
+  @@index([userId])
+  @@index([expiresAt])
 }

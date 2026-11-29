@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 
-export type AuditEvent = "login.success" | "login.failed" | "mfa.enabled" | "mfa.disabled" | "mfa.recovery_rotated" | "auth.step_up" | "password.changed" | "password.reset" | "sessions.cutover" | "backup.restore" | "config.changed" | "comment.control" | "session.revoked";
+export type AuditEvent = "login.success" | "login.failed" | "mfa.enabled" | "mfa.disabled" | "mfa.recovery_rotated" | "auth.step_up" | "password.changed" | "password.reset" | "sessions.cutover" | "backup.restore" | "config.changed" | "comment.control" | "session.revoked" | "identity.registered" | "identity.role_changed" | "identity.user_changed";
 const genesis = "0".repeat(64);
 function signature(value: string, key = serverSecret("SECURITY_AUDIT_KEY") || serverSecret("AI_KEY_SECRET")) {
   if (key.length < 16) throw new Error("Security audit key unavailable");

@@ -11,13 +11,16 @@ import { dbGuardStore } from "@/lib/login-guard-db";
 import { readJson } from "@/lib/request-body";
 import { acquireLoginSlot } from "@/lib/auth-capacity";
 import { appendSecurityAudit } from "@/lib/security-audit";
+import { passwordAuthError } from "@/lib/auth-mode";
 export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const csrf = authMutationError(request); if (csrf) return csrf;
   const rate = authRateError(request); if (rate) return rate;
   const { session, error } = await authed({ allowMfaSetup: true }); if (error) return error;
+  const disabled = passwordAuthError(); if (disabled) return disabled;
+  if (session!.authenticationMethod === "google") return json({ error: "กรุณายืนยันตัวตนอีกครั้งด้วย Google", code: "GOOGLE_REAUTH_REQUIRED" }, 403);
   const key = `step-up:${requestIdentity(request)}`;
-  if (await checkLogin(dbGuardStore, key) > 0) return json({ error: "ลองรหัสบ่อยเกินไป กรุณารอ" }, 429);
+  if (await checkLogin(dbGuardStore, key, new Date(), { global: false }) > 0) return json({ error: "ลองรหัสบ่อยเกินไป กรุณารอ" }, 429);
   const body = z.object({ password: z.string().min(1).max(200), code: z.string().trim().max(64).optional() }).strict().safeParse(await readJson(request, 16_384).catch(() => null));
   if (!body.success) return json({ error: "กรอกข้อมูลยืนยันตัวตน" }, 400);
   const release = acquireLoginSlot(); if (!release) return json({ error: "ระบบกำลังตรวจบัญชี กรุณาลองใหม่" }, 429);
@@ -26,7 +29,7 @@ export async function POST(request: Request) {
     const owner = await authenticateOwner(identity.username, body.data.password);
     const proof = owner?.mfaSecret ? await verifySecondFactor(owner.id, body.data.code || "") : undefined;
     if (!owner || (owner.mfaSecret && !proof)) {
-      await recordLogin(dbGuardStore, key, false); return json({ error: "ข้อมูลยืนยันตัวตนไม่ถูกต้อง" }, 401);
+      await recordLogin(dbGuardStore, key, false, new Date(), { global: false }); return json({ error: "ข้อมูลยืนยันตัวตนไม่ถูกต้อง" }, 401);
     }
     const changed = await prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM "Owner" WHERE id=${owner.id} FOR UPDATE`;
@@ -37,6 +40,6 @@ export async function POST(request: Request) {
       return result.count;
     });
     if (!changed) return json({ error: "เซสชันเปลี่ยนแปลง กรุณาเข้าสู่ระบบใหม่" }, 401);
-    await recordLogin(dbGuardStore, key, true); return json({ ok: true, validForSeconds: 300 });
+    await recordLogin(dbGuardStore, key, true, new Date(), { global: false }); return json({ ok: true, validForSeconds: 300 });
   } finally { release(); }
 }

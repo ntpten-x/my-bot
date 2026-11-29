@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Database, MessageSquareText, Radar, Workflow } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { NAV_GROUPS, type NavGroupId } from "./nav-config";
+import { NAV_GROUPS, type NavGroupId, type NavItem } from "./nav-config";
 import {
   groupIdForPath,
   isNavItemActive,
@@ -12,6 +12,19 @@ import {
   resolveGroupOpen,
   writeGroupOpenState,
 } from "./nav-groups-state";
+import styles from "./shell-chrome.module.css";
+
+const groupIcons = { sources: Database, leads: Radar, messages: MessageSquareText, automation: Workflow } as const;
+
+function NavLink({ item, pathname, unread, onNavigate }: { item: NavItem; pathname: string; unread: number; onNavigate?: () => void }) {
+  const Icon = item.icon;
+  const active = isNavItemActive(pathname, item.href);
+  return <Link href={item.href} onClick={onNavigate} aria-current={active ? "page" : undefined}
+    className={cn(styles.navLink, active && styles.navLinkActive)}>
+    <Icon size={17} aria-hidden="true" /><span className={styles.navLinkText}>{item.label}</span>
+    {item.href === "/notifications" && unread > 0 ? <span className={styles.unreadCount}>{unread}</span> : null}
+  </Link>;
+}
 
 export function NavGroups({
   pathname,
@@ -38,50 +51,38 @@ export function NavGroups({
   }
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className={styles.navGroups}>
       {NAV_GROUPS.map((group) => {
+        if (group.id === "start") return <section key={group.id} className={styles.quickLinks} aria-label="ทางลัด">
+          {group.items.map(item => <NavLink key={item.href} item={item} pathname={pathname} unread={unread} onNavigate={onNavigate} />)}
+        </section>;
+        if (group.id === "system" || group.id === "reports") return <section key={group.id} className={styles.navSection} aria-label={group.label}>
+          <h2 className={styles.sectionLabel}>{group.label}</h2>
+          <div className={styles.sectionLinks}>{group.items.map(item => <NavLink key={item.href} item={item} pathname={pathname} unread={unread} onNavigate={onNavigate} />)}</div>
+        </section>;
         const open = resolveGroupOpen(group.id, pathname, stored);
         const lockedOpen = groupIdForPath(pathname) === group.id;
+        const GroupIcon = groupIcons[group.id as keyof typeof groupIcons];
         return (
-          <div key={group.id}>
+          <section key={group.id} className={styles.collapsibleGroup} aria-label={group.label}>
+            {group.id === "sources" ? <h2 className={styles.sectionLabel}>จัดการข้อมูล</h2> : null}
             <button
               type="button"
               aria-expanded={open}
               disabled={lockedOpen}
               aria-disabled={lockedOpen}
               onClick={() => toggle(group.id)}
-              className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-white/55 hover:bg-white/5 disabled:opacity-100"
+              className={cn(styles.groupButton, open && styles.groupButtonOpen)}
             >
-              <span>{group.label}</span>
-              <ChevronDown size={14} className={cn("shrink-0 transition-transform", open && "rotate-180")} />
+              <GroupIcon size={17} aria-hidden="true" /><span>{group.label}</span>
+              <ChevronDown size={15} className={cn(styles.groupChevron, open && styles.groupChevronOpen)} />
             </button>
             {open ? (
-              <div className="mt-0.5 flex flex-col gap-0.5">
-                {group.items.map((item) => {
-                  const Icon = item.icon;
-                  const active = isNavItemActive(pathname, item.href);
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={() => onNavigate?.()}
-                      className={cn(
-                        "relative flex items-center gap-2 rounded-lg py-2 pl-3 pr-3 text-sm",
-                        active ? "bg-accent-soft text-white" : "text-white/75 hover:bg-white/5",
-                        active && "before:absolute before:left-0 before:top-1 before:bottom-1 before:w-0.5 before:rounded-full before:bg-accent",
-                      )}
-                    >
-                      <Icon size={16} />
-                      <span className="min-w-0 flex-1">{item.label}</span>
-                      {item.href === "/notifications" && unread > 0 ? (
-                        <span className="rounded-full bg-accent px-2 text-xs font-semibold text-sidebar">{unread}</span>
-                      ) : null}
-                    </Link>
-                  );
-                })}
+              <div className={styles.groupLinks}>
+                {group.items.map(item => <NavLink key={item.href} item={item} pathname={pathname} unread={unread} onNavigate={onNavigate} />)}
               </div>
             ) : null}
-          </div>
+          </section>
         );
       })}
     </div>

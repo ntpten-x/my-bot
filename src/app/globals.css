@@ -79,6 +79,60 @@ a {
   background: var(--mybot-selection);
 }
 
+@keyframes login-sweep {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Login glass atmosphere — soft accent ribbons, no image assets */
+.login-glass-atmosphere {
+  background:
+    radial-gradient(ellipse 55% 40% at 8% 0%, color-mix(in oklab, var(--color-accent) 42%, transparent), transparent 70%),
+    radial-gradient(ellipse 50% 45% at 100% 100%, color-mix(in oklab, var(--color-accent) 28%, transparent), transparent 68%),
+    radial-gradient(ellipse 40% 30% at 70% 15%, color-mix(in oklab, var(--color-accent) 12%, transparent), transparent 60%);
+}
+
+.login-glass-atmosphere::before,
+.login-glass-atmosphere::after {
+  content: "";
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(40px);
+  opacity: 0.55;
+}
+
+.login-glass-atmosphere::before {
+  top: -12%;
+  left: -18%;
+  width: 58vw;
+  max-width: 42rem;
+  height: 38vh;
+  background: linear-gradient(
+    115deg,
+    color-mix(in oklab, var(--color-accent) 55%, transparent),
+    transparent 70%
+  );
+  transform: rotate(-18deg);
+}
+
+.login-glass-atmosphere::after {
+  right: -12%;
+  bottom: -18%;
+  width: 52vw;
+  max-width: 36rem;
+  height: 42vh;
+  background: linear-gradient(
+    -25deg,
+    color-mix(in oklab, var(--color-accent) 40%, transparent),
+    transparent 72%
+  );
+  transform: rotate(12deg);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

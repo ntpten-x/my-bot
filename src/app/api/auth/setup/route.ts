@@ -4,14 +4,15 @@ import { z } from "zod";
 import { cookieOptions, createOwner, createSession, ownerExists, SESSION_COOKIE } from "@/lib/auth";
 import { bootstrapTokenErrorMessage, bootstrapTokenOk } from "@/lib/bootstrap-token";
 import { json } from "@/lib/http";
-import { passwordProblems } from "@/lib/password-policy";
+import { MIN_PASSWORD_LENGTH, passwordProblems } from "@/lib/password-policy";
 import { authMutationError } from "@/lib/auth-request";
+import { passwordAuthError } from "@/lib/auth-mode";
 
 export const dynamic = "force-dynamic";
 
 const bodySchema = z.object({
   username: z.string().trim().min(3).max(64).regex(/^[A-Za-z0-9_.-]+$/).default("admin"),
-  password: z.string().max(200).min(8, "รหัสผ่านต้องมีอย่างน้อย 8 ตัว"),
+  password: z.string().max(200).min(MIN_PASSWORD_LENGTH, `รหัสผ่านต้องมีอย่างน้อย ${MIN_PASSWORD_LENGTH} ตัว`),
   confirm: z.string().max(200),
   bootstrapToken: z.string().max(256).optional(),
 });
@@ -19,6 +20,7 @@ const bodySchema = z.object({
 export async function POST(request: Request) {
   const mutationError = authMutationError(request); if (mutationError) return mutationError;
   const rateError = authRateError(request); if (rateError) return rateError;
+  const disabled = passwordAuthError(); if (disabled) return disabled;
   if (await ownerExists()) return json({ error: "ตั้งรหัสผ่านไปแล้ว" }, 409);
   const parsed = bodySchema.safeParse(await readJson(request, 16_384).catch(() => null));
   if (!parsed.success) return json({ error: parsed.error.issues[0]?.message ?? "ข้อมูลไม่ถูกต้อง" }, 400);

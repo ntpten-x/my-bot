@@ -1,10 +1,10 @@
 import type { LucideIcon } from "lucide-react";
 import {
-  Activity, Bell, BookOpen, Bookmark, Bug, LayoutDashboard, Lightbulb,
-  MessageSquareText, Radar, Rss, Settings, Sun, Tags, Users, Workflow,
+  Activity, Bell, BookOpen, Bookmark, Bug, House, LayoutDashboard, Lightbulb,
+  MessageSquareText, Radar, Rss, Settings, ShieldCheck, Sun, Tags, Users, Workflow,
 } from "lucide-react";
 
-export type NavGroupId = "start" | "leads" | "messages" | "automation" | "sources" | "system";
+export type NavGroupId = "start" | "system" | "sources" | "leads" | "messages" | "automation" | "reports";
 
 export type NavItem = { href: string; label: string; icon: LucideIcon };
 export type NavGroup = { id: NavGroupId; label: string; items: NavItem[] };
@@ -12,21 +12,41 @@ export type NavGroup = { id: NavGroupId; label: string; items: NavItem[] };
 export const NAV_GROUPS: NavGroup[] = [
   {
     id: "start",
-    label: "เริ่มต้น",
+    label: "หน้าหลัก",
     items: [
+      { href: "/overview", label: "หน้าหลัก", icon: House },
       { href: "/getting-started", label: "เริ่มใช้งาน", icon: Activity },
-      { href: "/overview", label: "ภาพรวมระบบ", icon: Activity },
-      { href: "/feed", label: "ฟีดลีด", icon: Radar },
-      { href: "/dashboard", label: "แดชบอร์ด", icon: LayoutDashboard },
+    ],
+  },
+  {
+    id: "system",
+    label: "จัดการระบบ",
+    items: [
+      { href: "/admin/users", label: "ผู้ใช้", icon: Users },
+      { href: "/admin/roles", label: "บทบาทและสิทธิ์", icon: ShieldCheck },
+      { href: "/settings", label: "การตั้งค่า", icon: Settings },
+      { href: "/notifications", label: "การแจ้งเตือน", icon: Bell },
+      { href: "/learn", label: "เรียนรู้", icon: Lightbulb },
+      { href: "/guide", label: "วิธีใช้", icon: BookOpen },
+    ],
+  },
+  {
+    id: "sources",
+    label: "แหล่งข้อมูล",
+    items: [
+      { href: "/accounts", label: "บัญชี Facebook", icon: Users },
+      { href: "/groups", label: "กลุ่ม Facebook", icon: Users },
+      { href: "/sources", label: "แหล่งข้อมูล", icon: Rss },
+      { href: "/parser", label: "ทดสอบตัวอ่าน", icon: Bug },
+      { href: "/categories", label: "หมวดและคีย์เวิร์ด", icon: Tags },
     ],
   },
   {
     id: "leads",
     label: "ลีด",
     items: [
+      { href: "/feed", label: "ฟีดลีด", icon: Radar },
       { href: "/pipeline", label: "ไปป์ไลน์", icon: Bookmark },
-      { href: "/summaries", label: "สรุปรายวัน", icon: Sun },
-      { href: "/notifications", label: "การแจ้งเตือน", icon: Bell },
     ],
   },
   {
@@ -46,23 +66,11 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    id: "sources",
-    label: "แหล่งข้อมูล",
+    id: "reports",
+    label: "รายงาน",
     items: [
-      { href: "/accounts", label: "จัดการบัญชี", icon: Users },
-      { href: "/groups", label: "จัดการกลุ่ม", icon: Users },
-      { href: "/sources", label: "แหล่งข้อมูล", icon: Rss },
-      { href: "/parser", label: "ทดสอบตัวอ่าน", icon: Bug },
-      { href: "/categories", label: "หมวดและคีย์เวิร์ด", icon: Tags },
-    ],
-  },
-  {
-    id: "system",
-    label: "ระบบ",
-    items: [
-      { href: "/learn", label: "เรียนรู้", icon: Lightbulb },
-      { href: "/guide", label: "วิธีใช้", icon: BookOpen },
-      { href: "/settings", label: "ตั้งค่า", icon: Settings },
+      { href: "/dashboard", label: "สถิติ", icon: LayoutDashboard },
+      { href: "/summaries", label: "สรุปรายวัน", icon: Sun },
     ],
   },
 ];

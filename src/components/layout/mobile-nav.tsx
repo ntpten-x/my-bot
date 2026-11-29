@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { LogOut, X } from "lucide-react";
+import Link from "next/link";
+import { LogOut, Settings, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { BrandMark } from "./brand-mark";
 import { NavGroups } from "./nav-groups";
+import styles from "./shell-chrome.module.css";
 
 export function MobileNav({
   open,
@@ -21,6 +24,7 @@ export function MobileNav({
   menuButtonRef: RefObject<HTMLButtonElement | null>;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(false);
   const [shown, setShown] = useState(false);
 
@@ -35,65 +39,84 @@ export function MobileNav({
     }
 
     wasOpen.current = true;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const frame = requestAnimationFrame(() => setShown(true));
     closeRef.current?.focus();
 
     function onKey(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      onClose();
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const focusable = [...(panelRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])') ?? [])];
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !panelRef.current?.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !panelRef.current?.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
     }
 
     document.addEventListener("keydown", onKey);
     return () => {
       cancelAnimationFrame(frame);
       document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previousOverflow;
     };
   }, [open, onClose, menuButtonRef]);
 
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-30 md:hidden">
+    <div className={styles.mobileOverlay}>
       <button
         type="button"
         aria-label="ปิดเมนู"
         className={cn(
-          "absolute inset-0 bg-black/50 transition-opacity duration-200 motion-reduce:transition-none",
-          shown ? "opacity-100" : "opacity-0",
+          styles.mobileBackdrop,
+          shown ? styles.mobileBackdropShown : "",
         )}
         onClick={onClose}
       />
       <div
+        ref={panelRef}
         id="mobile-nav"
         role="dialog"
         aria-modal="true"
         aria-label="เมนู"
         className={cn(
-          "absolute inset-y-0 left-0 flex w-[min(100%,260px)] flex-col bg-sidebar text-white transition-transform duration-200 motion-reduce:transition-none",
-          shown ? "translate-x-0" : "-translate-x-full",
+          styles.mobilePanel,
+          shown ? styles.mobilePanelShown : "",
         )}
       >
-        <div className="flex items-center justify-between px-4 py-4">
-          <div className="text-lg font-semibold">MY-BOT</div>
+        <div className={styles.sidebarBrand}>
+          <BrandMark /><strong>MY-BOT</strong><span>Admin</span>
           <button
             ref={closeRef}
             type="button"
             onClick={onClose}
             aria-label="ปิดเมนู"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-white/80 hover:bg-white/5"
+            className={styles.mobileClose}
           >
             <X size={18} />
           </button>
         </div>
-        <nav className="min-h-0 flex-1 overflow-y-auto px-3" aria-label="เมนูหลัก">
+        <nav className={styles.sidebarNav} aria-label="เมนูหลัก">
           <NavGroups pathname={pathname} unread={unread} onNavigate={onClose} />
         </nav>
-        <div className="border-t border-white/10">
+        <div className={styles.mobileFooter}>
+          <Link href="/settings" onClick={onClose} className={styles.settingsShortcut}><Settings size={18} />ตั้งค่าระบบ</Link>
           <button
             type="button"
             onClick={onLogout}
-            className="m-3 flex items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-white/70 hover:bg-white/5"
+            className={styles.mobileLogout}
           >
             <LogOut size={16} /> ออกจากระบบ
           </button>

@@ -10,10 +10,15 @@ const valid = {
 describe("production configuration guards", () => {
   it("blocks missing configuration, rejects short keys and wrong pooler modes", () => {
     expect(productionConfigChecks({}).filter(check => check.status === "BLOCKED").length).toBeGreaterThan(0);
-    expect(() => assertProductionConfig({ NODE_ENV: "production" })).toThrow(/AI_KEY_SECRET, DATABASE_URL, DIRECT_URL/);
+    expect(() => assertProductionConfig({ NODE_ENV: "production" })).toThrow(/AI_KEY_SECRET, DATABASE_URL/);
     expect(() => assertProductionConfig({ ...valid, AI_KEY_SECRET: "short" })).toThrow(/AI_KEY_SECRET/);
-    expect(() => assertProductionConfig({ ...valid, DIRECT_URL: valid.DATABASE_URL })).toThrow(/DIRECT_URL/);
+    expect(productionConfigChecks({ ...valid, DIRECT_URL: valid.DATABASE_URL }).find(check => check.id === "DIRECT_URL")?.status).toBe("FAIL");
     expect(() => assertProductionConfig(valid)).not.toThrow();
+  });
+  it("starts a restricted runtime without migration credentials but never without public database TLS", () => {
+    expect(() => assertProductionConfig({ ...valid, DIRECT_URL: "" })).not.toThrow();
+    expect(() => assertProductionConfig({ ...valid, DIRECT_URL: undefined })).not.toThrow();
+    expect(() => assertProductionConfig({ ...valid, DATABASE_URL: valid.DATABASE_URL.replace("&sslmode=require", "") })).toThrow(/DATABASE_URL_TLS/);
   });
   it("keeps values out of both readiness output and startup errors", () => {
     const env = { ...valid, AI_KEY_SECRET: "short-secret", DATABASE_URL: "not-a-url-with-fake-secret" };

@@ -4,7 +4,7 @@ import { authed } from "@/lib/guard";
 import { json } from "@/lib/http";
 import { registerExtensionHash } from "@/lib/extension-devices";
 import { selfOriginOf, transportAllowed } from "@/lib/request-security";
-import { clientIp } from "@/lib/auth";
+import { trustedClientAddress } from "@/lib/client-identity";
 
 export const dynamic = "force-dynamic";
 const input = z.object({ tokenHash: z.string().regex(/^[a-f0-9]{64}$/), tokenHint: z.string().regex(/^mbd_…[A-Za-z0-9_-]{4}$/), name: z.string().trim().min(1).max(60) }).strict();
@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   const parsed = input.safeParse(await readJson(request, 1_500_000).catch(() => null));
   if (!parsed.success) return json({ error: "ข้อมูลอุปกรณ์ไม่ถูกต้อง" }, 400);
   try {
-    const result = await registerExtensionHash(parsed.data.tokenHash, parsed.data.tokenHint, parsed.data.name, clientIp(request.headers.get("x-forwarded-for")));
+    const result = await registerExtensionHash(parsed.data.tokenHash, parsed.data.tokenHint, parsed.data.name, trustedClientAddress(request) ?? "");
     if (!result) return json({ error: "อุปกรณ์นี้ถูกยกเลิกแล้ว กรุณาตรวจรายการอุปกรณ์บน MY-BOT" }, 403);
     const response = json({ ok: true, ...result });
     response.headers.set("Cache-Control", "no-store");

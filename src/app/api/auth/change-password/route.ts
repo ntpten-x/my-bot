@@ -5,12 +5,14 @@ import { z } from "zod";
 import { authed } from "@/lib/guard";
 import { json } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
-import { clientIp, verifyPassword } from "@/lib/auth";
+import { verifyPassword } from "@/lib/auth";
 import { checkLogin, recordLogin } from "@/lib/login-guard";
 import { dbGuardStore } from "@/lib/login-guard-db";
 import { passwordProblems } from "@/lib/password-policy";
 import { isPasswordWeakFlagged, setPasswordWeak } from "@/lib/password-flag";
 import { authMutationError } from "@/lib/auth-request";
+import { authRateError, requestIdentity } from "@/lib/auth-rate";
+import { passwordAuthError, passwordLoginEnabled } from "@/lib/auth-mode";
 
 export const dynamic = "force-dynamic";
 
@@ -19,15 +21,17 @@ const bodySchema = z.object({ current: z.string().min(1).max(200), next: z.strin
 export async function GET() {
   const { error } = await authed({ allowMfaSetup: true });
   if (error) return error;
-  return json({ weak: await isPasswordWeakFlagged() });
+  return json({ weak: passwordLoginEnabled() ? await isPasswordWeakFlagged() : false, passwordLoginEnabled: passwordLoginEnabled() });
 }
 
 export async function POST(request: Request) {
   const mutationError = authMutationError(request); if (mutationError) return mutationError;
+  const rateError = authRateError(request); if (rateError) return rateError;
   const { session, error } = await authed({ recent: true, allowMfaSetup: true });
   if (error) return error;
-  const ip = clientIp(request.headers.get("x-forwarded-for"));
-  if ((await checkLogin(dbGuardStore, ip)) > 0) return json({ error: "ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่" }, 429);
+  const disabled = passwordAuthError(); if (disabled) return disabled;
+  const ip = `change-password:${requestIdentity(request)}`;
+  if ((await checkLogin(dbGuardStore, ip, new Date(), { global: false })) > 0) return json({ error: "ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่" }, 429);
   const parsed = bodySchema.safeParse(await readJson(request, 16_384).catch(() => null));
   if (!parsed.success) return json({ error: "กรอกข้อมูลให้ครบ" }, 400);
   const { current, next, confirm } = parsed.data;
@@ -36,7 +40,7 @@ export async function POST(request: Request) {
   const problems = passwordProblems(next);
   if (problems.length) return json({ error: `รหัสผ่านใหม่ยังไม่ปลอดภัย: ต้อง${problems.join(", ")}`, problems }, 400);
   const owner = await verifyPassword(current);
-  await recordLogin(dbGuardStore, ip, Boolean(owner));
+  await recordLogin(dbGuardStore, ip, Boolean(owner), new Date(), { global: false });
   if (!owner) return json({ error: "รหัสผ่านเดิมไม่ถูกต้อง" }, 401);
   const hash = await bcrypt.hash(next, 12);
   await prisma.$transaction(async tx => {
