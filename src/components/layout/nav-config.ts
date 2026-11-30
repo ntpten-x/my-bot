@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
-  Activity, Bell, BookOpen, Bookmark, Bug, House, LayoutDashboard, Lightbulb,
+  Activity, Bell, BookOpen, Bookmark, Bug, CreditCard, House, LayoutDashboard, Lightbulb,
   MessageSquareText, Radar, Rss, Settings, ShieldCheck, Sun, Tags, Users, Workflow,
 } from "lucide-react";
 
@@ -24,6 +24,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/admin/users", label: "ผู้ใช้", icon: Users },
       { href: "/admin/roles", label: "บทบาทและสิทธิ์", icon: ShieldCheck },
+      { href: "/admin/plans", label: "แพ็กเกจสมาชิก", icon: CreditCard },
       { href: "/settings", label: "การตั้งค่า", icon: Settings },
       { href: "/notifications", label: "การแจ้งเตือน", icon: Bell },
       { href: "/learn", label: "เรียนรู้", icon: Lightbulb },

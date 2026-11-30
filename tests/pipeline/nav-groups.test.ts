@@ -26,6 +26,7 @@ it("NAV_GROUPS lists every shell href exactly once", () => {
   expect(hrefs).toEqual([
     "/accounts",
     "/admin/roles",
+    "/admin/plans",
     "/admin/users",
     "/auto-comment",
     "/automation",
