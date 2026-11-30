@@ -9,6 +9,8 @@ import { NAV_GROUPS, type NavGroupId, type NavItem } from "./nav-config";
 import {
   groupIdForPath,
   isNavItemActive,
+  NAV_GROUPS_CHANGE_EVENT,
+  NAV_GROUPS_STORAGE_KEY,
   readGroupOpenState,
   resolveGroupOpen,
   writeGroupOpenState,
@@ -44,16 +46,22 @@ export function NavGroups({
   };
 
   useEffect(() => {
-    setStored(readGroupOpenState());
+    const sync = () => setStored(readGroupOpenState());
+    const onStorage = (event: StorageEvent) => { if (event.key === NAV_GROUPS_STORAGE_KEY) sync(); };
+    sync();
+    window.addEventListener(NAV_GROUPS_CHANGE_EVENT, sync);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(NAV_GROUPS_CHANGE_EVENT, sync);
+      window.removeEventListener("storage", onStorage);
+    };
   }, []);
 
   function toggle(id: NavGroupId) {
     if (groupIdForPath(pathname) === id) return;
-    setStored((current) => {
-      const next = { ...current, [id]: !current[id] };
-      writeGroupOpenState(next);
-      return next;
-    });
+    const next = { ...stored, [id]: !stored[id] };
+    setStored(next);
+    writeGroupOpenState(next);
   }
 
   return (

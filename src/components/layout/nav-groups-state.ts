@@ -1,6 +1,7 @@
 import { NAV_GROUPS, type NavGroupId } from "./nav-config";
 
 export const NAV_GROUPS_STORAGE_KEY = "mybot.nav.groups";
+export const NAV_GROUPS_CHANGE_EVENT = "mybot:nav-groups-change";
 
 const DEFAULT_OPEN: Record<NavGroupId, boolean> = {
   start: true,
@@ -45,6 +46,7 @@ export function readGroupOpenState(storage: Storage | null = typeof window !== "
 export function writeGroupOpenState(state: Record<NavGroupId, boolean>, storage: Storage | null = typeof window !== "undefined" ? window.localStorage : null): void {
   try {
     storage?.setItem(NAV_GROUPS_STORAGE_KEY, JSON.stringify(state));
+    if (typeof window !== "undefined" && storage === window.localStorage) window.dispatchEvent(new Event(NAV_GROUPS_CHANGE_EVENT));
   } catch {
     // ignore
   }

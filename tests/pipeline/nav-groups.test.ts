@@ -147,3 +147,25 @@ it("does not toggle the active route group or hide its links", async () => {
     vi.unstubAllGlobals();
   }
 });
+
+it("keeps desktop and mobile menu groups in sync on the same page", async () => {
+  vi.stubGlobal("React", React);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(React.createElement(React.Fragment, null,
+      React.createElement(NavGroups, { pathname: "/overview", unread: 0 }),
+      React.createElement(NavGroups, { pathname: "/overview", unread: 0 }))));
+    const buttons = [...container.querySelectorAll("button")].filter(button => button.textContent?.includes("แหล่งข้อมูล"));
+    expect(buttons).toHaveLength(2);
+    expect(buttons.map(button => button.getAttribute("aria-expanded"))).toEqual(["false", "false"]);
+    await act(async () => { buttons[0].click(); });
+    expect(buttons.map(button => button.getAttribute("aria-expanded"))).toEqual(["true", "true"]);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
+});

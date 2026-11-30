@@ -6,11 +6,11 @@ import { IdentityError, normalizeEmail } from "./config";
 
 export type VerifiedGoogleUser = { subject: string; email: string; displayName: string };
 type Tx = Prisma.TransactionClient;
-export async function identityLock(tx: Tx) {
+async function identityLock(tx: Tx) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(71024, 12)`;
 }
 
-export async function ensureIdentityRegistry(tx: Tx) {
+async function ensureIdentityRegistry(tx: Tx) {
   const existing = await tx.identityState.findUnique({ where: { id: "platform" } });
   if (existing) return existing;
   for (const role of BUILTIN_ROLES) {
@@ -139,26 +139,30 @@ export async function listIdentityAdmin(ownerId: string, query = "", page = 1, f
   }
   return {
     users: users.map(user => ({ ...user, isOwner: user.id === state.ownerUserId })),
-    total, page, summary: { ...summary, total: summary.pending + summary.active + summary.suspended }, roles: roles.map(role => ({
+    total, summary: { ...summary, total: summary.pending + summary.active + summary.suspended }, roles: roles.map(role => ({
       id: role.id, name: role.name, description: role.description, revision: role.revision,
       protected: role.protected, userCount: role._count.users, permissions: role.permissions.map(item => item.permissionKey),
     })),
-    state: { revision: state.revision, defaultRoleId: state.defaultRoleId, ownerBound: Boolean(state.ownerUserId) },
+    state: { revision: state.revision, defaultRoleId: state.defaultRoleId },
     tenantFeaturesReady: TENANT_FEATURES_READY,
   };
 }
 
-export type RoleWrite = { id?: string; revision?: number; name: string; description: string; permissions: string[] };
+type RoleWrite = { id?: string; revision?: number; name: string; description: string; permissions: string[] };
 export async function saveRole(ownerId: string, input: RoleWrite) {
   if (input.id === OWNER_ROLE.id) throw new IdentityError("protected", "บทบาทเจ้าของระบบมีสิทธิ์สูงสุดและแก้ไขไม่ได้", 403);
   const permissions = validatePermissions(input.permissions);
+  const permissionSet = new Set<string>(permissions);
   return asLegacyAdmin(ownerId, async tx => {
-    const existing = input.id ? await tx.accessRole.findUnique({ where: { id: input.id } }) : null;
+    const existing = input.id ? await tx.accessRole.findUnique({ where: { id: input.id }, include: { permissions: true } }) : null;
     if (input.id && !existing) throw new IdentityError("missing", "ไม่พบบทบาท", 404);
     if (existing && existing.revision !== input.revision) throw new IdentityError("conflict", "บทบาทถูกแก้ไขแล้ว กรุณาโหลดใหม่", 409);
     if (existing?.protected && input.name !== existing.name) throw new IdentityError("protected", "เปลี่ยนชื่อบทบาทตั้งต้นไม่ได้ ให้ทำสำเนาแทน", 400);
     const duplicate = await tx.accessRole.findUnique({ where: { name: input.name } });
     if (duplicate && duplicate.id !== input.id) throw new IdentityError("duplicate", "ชื่อบทบาทนี้มีอยู่แล้ว", 409);
+    if (existing && existing.name === input.name && existing.description === input.description &&
+      existing.permissions.length === permissions.length &&
+      existing.permissions.every(item => permissionSet.has(item.permissionKey))) return { id: existing.id };
     let id: string;
     if (existing) {
       id = existing.id;
@@ -212,6 +216,7 @@ export async function updateUser(ownerId: string, id: string, input: { revision:
     if (id === state.ownerUserId || user.legacyOwnerId) throw new IdentityError("protected", "เปลี่ยนหรือระงับเจ้าของระบบผ่านหน้านี้ไม่ได้", 403);
     if (user.revision !== input.revision) throw new IdentityError("conflict", "บัญชีถูกแก้ไขแล้ว กรุณาโหลดใหม่", 409);
     if (input.roleId && !await tx.accessRole.findUnique({ where: { id: input.roleId } })) throw new IdentityError("missing", "ไม่พบบทบาท", 404);
+    if (!input.revoke && (!input.roleId || input.roleId === user.roleId) && (!input.status || input.status === user.status)) return { ok: true };
     await tx.appUser.update({ where: { id }, data: {
       ...(input.roleId ? { roleId: input.roleId } : {}), ...(input.status ? { status: input.status } : {}),
       revision: { increment: 1 }, authVersion: { increment: 1 },

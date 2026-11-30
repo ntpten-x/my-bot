@@ -10,7 +10,7 @@ import userStyles from "./identity-users.module.css";
 
 type Role = { id: string; name: string; description: string; revision: number; protected: boolean; userCount: number; permissions: string[] };
 type User = { id: string; email: string; displayName: string; status: "pending" | "active" | "suspended"; roleId: string; revision: number; isOwner: boolean; createdAt: string; lastLoginAt: string | null };
-export type IdentityAdminData = { users: User[]; total: number; page: number; summary: { total: number; active: number; pending: number; suspended: number }; roles: Role[]; state: { revision: number; defaultRoleId: string; ownerBound: boolean }; tenantFeaturesReady: boolean };
+export type IdentityAdminData = { users: User[]; total: number; summary: { total: number; active: number; pending: number; suspended: number }; roles: Role[]; state: { revision: number; defaultRoleId: string }; tenantFeaturesReady: boolean };
 type Draft = { id?: string; revision?: number; name: string; description: string; permissions: string[] };
 const emptyDraft = (): Draft => ({ name: "", description: "", permissions: [] });
 const statusLabel = { pending: "รออนุมัติ", active: "ใช้งานอยู่", suspended: "ระงับการใช้งาน" };
@@ -131,6 +131,7 @@ export function IdentityAdmin({ view, initialData = null }: { view: "users" | "r
   const ownerRole = draft.id === OWNER_ROLE.id;
   const added = draft.permissions.filter(key => !original?.permissions.includes(key));
   const removed = original?.permissions.filter(key => !draft.permissions.includes(key)) || [];
+  const roleChanged = !original || original.name !== draft.name || original.description !== draft.description || added.length > 0 || removed.length > 0;
   const matchingRoles = data?.roles.filter(role => `${role.name} ${role.description}`.toLocaleLowerCase().includes(roleQuery.toLocaleLowerCase())) || [];
   const normalizedPermissionQuery = permissionQuery.trim().toLocaleLowerCase();
   const visiblePermissions = PERMISSIONS.filter(([key, label, group]) => `${key} ${label} ${group}`.toLocaleLowerCase().includes(normalizedPermissionQuery));
@@ -271,7 +272,7 @@ export function IdentityAdmin({ view, initialData = null }: { view: "users" | "r
             {review ? <section className={styles.review} aria-label="ทบทวนก่อนบันทึก"><h3>ตรวจสอบก่อนบันทึก</h3>
               <p>มีผลต่อ {original?.userCount || 0} บัญชี และจะเพิกถอน Session ผู้ใช้ทั่วไปที่ใช้บทบาทนี้</p>
               <p><strong>เพิ่ม:</strong> {added.map(key => permissionLabel.get(key)).join(", ") || "ไม่มี"}</p><p><strong>ลด:</strong> {removed.map(key => permissionLabel.get(key)).join(", ") || "ไม่มี"}</p>
-              <Button type="button" disabled={busy} onClick={async () => { if (await mutate({ action: "save_role", ...draft }, "บันทึกบทบาทแล้ว")) { setReview(false); setDraft(emptyDraft()); setRoleTab("general"); } }}>{busy ? "กำลังบันทึก…" : "ยืนยันและบันทึกบทบาท"}</Button>
+              <Button type="button" disabled={busy || !roleChanged} onClick={async () => { if (await mutate({ action: "save_role", ...draft }, "บันทึกบทบาทแล้ว")) { setReview(false); setDraft(emptyDraft()); setRoleTab("general"); } }}>{busy ? "กำลังบันทึก…" : "ยืนยันและบันทึกบทบาท"}</Button>
             </section> : null}
             {original && confirmDelete === original.id ? <div className={styles.deleteConfirm}><p>ยืนยันลบบทบาท “{original.name}” หรือไม่?</p><Button type="button" variant="danger" disabled={busy} onClick={async () => { if (await mutate({ action: "delete_role", id: original.id, revision: original.revision }, "ลบบทบาทแล้ว")) edit(); }}>ยืนยันลบ</Button><Button type="button" variant="ghost" onClick={() => setConfirmDelete(null)}>ยกเลิก</Button></div> : null}
           </div>
@@ -280,7 +281,7 @@ export function IdentityAdmin({ view, initialData = null }: { view: "users" | "r
               {original && !ownerRole && data.state.defaultRoleId !== original.id ? <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => mutate({ action: "default_role", id: original.id, revision: data.state.revision }, "เปลี่ยนบทบาทผู้สมัครใหม่แล้ว")}>ใช้กับผู้สมัครใหม่</Button> : null}
               {original && !original.protected && !original.userCount && data.state.defaultRoleId !== original.id ? <Button type="button" variant="danger" size="sm" className={styles.deleteButton} disabled={busy} onClick={() => setConfirmDelete(original.id)}><Trash2 size={15} />ลบบทบาท</Button> : null}
             </div>
-            <div className={styles.primaryActions}><Button type="button" variant="outline" disabled={busy} onClick={() => original ? edit(original) : edit()}>ยกเลิก</Button>{!ownerRole ? <Button type="submit" disabled={busy}><Check size={17} />ทบทวนการเปลี่ยนแปลง</Button> : null}</div>
+            <div className={styles.primaryActions}><Button type="button" variant="outline" disabled={busy} onClick={() => original ? edit(original) : edit()}>ยกเลิก</Button>{!ownerRole ? <Button type="submit" disabled={busy || !roleChanged}><Check size={17} />ทบทวนการเปลี่ยนแปลง</Button> : null}</div>
           </div>
         </form>
       </section>

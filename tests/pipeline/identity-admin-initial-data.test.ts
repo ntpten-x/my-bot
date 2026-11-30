@@ -10,9 +10,9 @@ vi.mock("../../src/components/identity-users.module.css", () => ({ default: {} }
 import { IdentityAdmin, type IdentityAdminData } from "../../src/components/identity-admin";
 
 const data: IdentityAdminData = {
-  users: [], total: 0, page: 1,
+  users: [], total: 0,
   summary: { total: 0, active: 0, pending: 0, suspended: 0 },
-  roles: [], state: { revision: 1, defaultRoleId: "builtin_member", ownerBound: false },
+  roles: [], state: { revision: 1, defaultRoleId: "builtin_member" },
   tenantFeaturesReady: false,
 };
 

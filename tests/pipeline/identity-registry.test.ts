@@ -23,7 +23,7 @@ beforeEach(() => {
   mock.tx.identityState.findUnique.mockResolvedValue({ ...state });
   mock.tx.userIdentity.findUnique.mockResolvedValue(null);
   mock.tx.owner.findMany.mockResolvedValue([owner]);
-  mock.tx.accessRole.findUnique.mockResolvedValue({ id: "member", name: "Member", revision: 1 });
+  mock.tx.accessRole.findUnique.mockResolvedValue({ id: "member", name: "Member", description: "", revision: 1, permissions: [] });
   mock.tx.accessRole.upsert.mockResolvedValue({ id: "builtin_owner", name: "Super Admin", revision: 1 });
   mock.tx.appUser.findUnique.mockResolvedValue(null);
   mock.tx.appUser.create.mockImplementation(async ({ data }) => ({ id: "new-user", authVersion: 1, ...data }));
@@ -92,6 +92,21 @@ it("checks the default-role revision and revokes member sessions after a role ch
   expect(mock.tx.memberSession.deleteMany).toHaveBeenCalledWith({ where: { user: { roleId: "member" } } });
   expect(mock.tx.appUser.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { roleId: "member", legacyOwnerId: null } }));
   expect(mock.audit).toHaveBeenCalledWith("identity.role_changed", owner.id, expect.any(String), mock.tx);
+});
+it("keeps sessions and revisions when a role save changes nothing", async () => {
+  await saveRole(owner.id, { id: "member", revision: 1, name: "Member", description: "", permissions: [] });
+  expect(mock.tx.accessRole.update).not.toHaveBeenCalled();
+  expect(mock.tx.rolePermission.deleteMany).not.toHaveBeenCalled();
+  expect(mock.tx.memberSession.deleteMany).not.toHaveBeenCalled();
+  expect(mock.audit).not.toHaveBeenCalled();
+});
+it("keeps a member session when an account update changes nothing, but honors explicit revoke", async () => {
+  mock.tx.appUser.findUnique.mockResolvedValue({ id: "member-id", legacyOwnerId: null, revision: 1, roleId: "member", status: "active" });
+  await updateUser(owner.id, "member-id", { revision: 1, status: "active", roleId: "member" });
+  expect(mock.tx.appUser.update).not.toHaveBeenCalled();
+  expect(mock.tx.memberSession.deleteMany).not.toHaveBeenCalled();
+  await updateUser(owner.id, "member-id", { revision: 1, revoke: true });
+  expect(mock.tx.memberSession.deleteMany).toHaveBeenCalledWith({ where: { userId: "member-id" } });
 });
 it("activating a member leaves their workspace locked pending tenant isolation", async () => {
   mock.tx.appUser.findUnique.mockResolvedValue({ id: "member-id", legacyOwnerId: null, revision: 1 });
