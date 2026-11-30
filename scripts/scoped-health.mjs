@@ -19,11 +19,13 @@ export async function scopedHealth(origin, timeoutMs = 15000) {
       response.on('data', chunk => { size += chunk.length; if (size > 65536) { response.destroy(); reject(Error('Oversized health response')); } else chunks.push(chunk); });
       response.on('end', () => {
         let body = {}; try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch {}
-        resolve({ status: response.statusCode, ok: response.statusCode === 200 && body.ok === true, commit: String(response.headers['x-mybot-commit'] || ''), version: typeof body.version === 'string' ? body.version.slice(0, 40) : '' });
+        resolve({ status: response.statusCode, ok: response.statusCode === 200 && body.ok === true,
+          suspendedByOwner: response.statusCode === 503 && response.headers['x-render-routing'] === 'suspend-by-user',
+          commit: String(response.headers['x-mybot-commit'] || ''), version: typeof body.version === 'string' ? body.version.slice(0, 40) : '' });
       });
       response.on('error', () => reject(Error('Health read failed')));
       response.on('aborted', () => reject(Error('Health read interrupted')));
     });
-    req.on('error', () => reject(Error('Health connection failed'))); req.end();
+    req.on('error', error => reject(Error(`Health connection failed (${error.code || 'unknown'})`))); req.end();
   });
 }

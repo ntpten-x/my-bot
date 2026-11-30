@@ -18,6 +18,7 @@ while (Date.now() < deadline) {
     const response = await scopedHealth(origin, deadline - Date.now());
     const commit = response.commit.toLowerCase();
     last = `status=${response.status} commit=${commit || "-"}`;
+    if (response.suspendedByOwner) { console.error('FAIL monitoring stopped: Render service is suspended by owner'); process.exit(1); }
     if ([401, 403, 429].includes(response.status)) { console.error(`FAIL monitoring stopped: HTTP ${response.status}`); process.exit(1); }
     if (response.ok && commit && (commit === short || want.startsWith(commit))) {
       console.log(`PASS production release ${origin} commit=${commit} version=${response.version}`);
