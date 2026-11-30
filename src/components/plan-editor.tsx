@@ -9,15 +9,10 @@ const limitFields: { key: keyof Plan["limits"]; label: string }[] = [
   { key: "sources", label: "แหล่งข้อมูล" },
   { key: "keywords", label: "คำสำคัญ" },
   { key: "postsPerMonth", label: "โพสต์ต่อรอบ" },
-  { key: "aiRunsPerMonth", label: "ครั้งที่ใช้ AI ต่อรอบ" },
   { key: "historyDays", label: "ประวัติย้อนหลัง (วัน)" },
+  { key: "commentsPerMonth", label: "คอมเมนต์ต่อรอบ" },
   { key: "templates", label: "ข้อความสำเร็จรูป" },
   { key: "rules", label: "กฎอัตโนมัติ" },
-];
-const featureFields: { key: keyof Plan["features"]; label: string }[] = [
-  { key: "notifications", label: "การแจ้งเตือน" },
-  { key: "assistedReplies", label: "คิวช่วยร่างคำตอบ" },
-  { key: "export", label: "ส่งออกข้อมูล" },
 ];
 
 export function PlanEditor({ initialCatalog }: { initialCatalog: PlanCatalog }) {
@@ -67,11 +62,12 @@ export function PlanEditor({ initialCatalog }: { initialCatalog: PlanCatalog }) 
         </div>
         <fieldset className="grid grid-cols-2 gap-3 border-t border-line pt-4">
           <legend className="pb-2 text-sm font-medium">เพดานใช้งาน</legend>
-          {limitFields.map(({ key, label }) => <div className="space-y-1" key={key}><Label htmlFor={`${plan.id}-${key}`}>{label}</Label><Input id={`${plan.id}-${key}`} type="number" min={0} step={1} value={plan.limits[key]} onChange={event => updatePlan(plan.id, current => ({ ...current, limits: { ...current.limits, [key]: Number(event.target.value) } }))} /></div>)}
+          {limitFields.map(({ key, label }) => <div className="space-y-1" key={key}><Label htmlFor={`${plan.id}-${key}`}>{label}</Label><Input id={`${plan.id}-${key}`} type="number" min={plan.id === "pro" && (key === "commentsPerMonth" || key === "templates" || key === "rules") ? 1 : 0} step={1} disabled={plan.id !== "pro" && (key === "commentsPerMonth" || key === "templates" || key === "rules")} value={plan.limits[key]} onChange={event => updatePlan(plan.id, current => ({ ...current, limits: { ...current.limits, [key]: Number(event.target.value) } }))} /></div>)}
         </fieldset>
-        <fieldset className="space-y-2 border-t border-line pt-4"><legend className="pb-2 text-sm font-medium">ความสามารถในแพ็กเกจ</legend>
-          {featureFields.map(({ key, label }) => <label className="flex items-center gap-2 text-sm" key={key}><input type="checkbox" checked={plan.features[key]} onChange={event => updatePlan(plan.id, current => ({ ...current, features: { ...current.features, [key]: event.target.checked } }))} />{label}</label>)}
-        </fieldset>
+        <div className="space-y-1 border-t border-line pt-4 text-sm"><h3 className="font-medium">ความสามารถในแพ็กเกจ</h3>
+          <p>ดึงฟีด: มี</p>
+          <p>คอมเมนต์อัตโนมัติ: {plan.features.autoComments ? "มีสิทธิ์เมื่อเปิดระบบและผ่านการยินยอม" : "ไม่มี"}</p>
+        </div>
       </Card>)}
     </div>
     {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}

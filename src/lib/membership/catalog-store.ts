@@ -2,12 +2,12 @@ import { prisma } from "@/lib/prisma";
 import { appendSecurityAudit } from "@/lib/security-audit";
 import { IdentityError } from "@/lib/identity/config";
 import { DEFAULT_CATALOG, type PlanCatalog } from "./catalog";
-import { catalogSchema } from "./catalog-schema";
+import { catalogSchema, parsePersistedCatalog } from "./catalog-schema";
 
 const SETTING_KEY = "membership_plan_catalog_draft";
 
 function parseCatalog(value: string): PlanCatalog {
-  try { return catalogSchema.parse(JSON.parse(value)); }
+  try { return parsePersistedCatalog(JSON.parse(value)); }
   catch { throw new IdentityError("catalog_invalid", "ข้อมูลแพ็กเกจไม่ถูกต้อง กรุณาตรวจฐานข้อมูล", 503); }
 }
 

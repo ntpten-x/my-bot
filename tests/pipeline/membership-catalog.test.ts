@@ -15,7 +15,7 @@ vi.mock("../../src/lib/prisma", () => ({ prisma: {
 vi.mock("../../src/lib/security-audit", () => ({ appendSecurityAudit: mock.audit }));
 
 import { DEFAULT_CATALOG, priceLabel } from "../../src/lib/membership/catalog";
-import { catalogSchema } from "../../src/lib/membership/catalog-schema";
+import { catalogSchema, parsePersistedCatalog } from "../../src/lib/membership/catalog-schema";
 import { getPlanCatalog, savePlanCatalog } from "../../src/lib/membership/catalog-store";
 
 beforeEach(() => {
@@ -30,6 +30,8 @@ it("provides a valid draft catalog with fixed plan identities and monthly paid p
   expect(DEFAULT_CATALOG.plans.map(plan => plan.id)).toEqual(["trial", "starter", "pro"]);
   expect(DEFAULT_CATALOG.plans.map(plan => plan.priceSatang)).toEqual([0, 29_900, 69_900]);
   expect(priceLabel(29_900)).toContain("299");
+  expect(DEFAULT_CATALOG.plans.map(plan => plan.features.autoComments)).toEqual([false, false, true]);
+  expect(DEFAULT_CATALOG.plans.map(plan => plan.limits.commentsPerMonth)).toEqual([0, 0, 300]);
 });
 
 it("rejects duplicate or reordered tiers and nonmonthly paid periods", () => {
@@ -39,6 +41,34 @@ it("rejects duplicate or reordered tiers and nonmonthly paid periods", () => {
   const paid = structuredClone(DEFAULT_CATALOG.plans);
   paid[2].durationDays = 31;
   expect(catalogSchema.safeParse({ ...DEFAULT_CATALOG, plans: paid }).success).toBe(false);
+});
+
+it("allows auto comments only in Pro with a usable comment, template, and rule quota", () => {
+  const plans = structuredClone(DEFAULT_CATALOG.plans);
+  plans[1].features.autoComments = true;
+  plans[1].limits.commentsPerMonth = 10;
+  expect(catalogSchema.safeParse({ ...DEFAULT_CATALOG, plans }).success).toBe(false);
+  const pro = structuredClone(DEFAULT_CATALOG.plans);
+  pro[2].features.autoComments = false;
+  expect(catalogSchema.safeParse({ ...DEFAULT_CATALOG, plans: pro }).success).toBe(false);
+  pro[2].features.autoComments = true;
+  pro[2].limits.rules = 0;
+  expect(catalogSchema.safeParse({ ...DEFAULT_CATALOG, plans: pro }).success).toBe(false);
+});
+
+it("converts a saved older draft to feed-only Starter and comment-enabled Pro", () => {
+  const older = { revision: 5, plans: DEFAULT_CATALOG.plans.map(plan => ({
+    id: plan.id, name: plan.name, description: plan.description, priceSatang: plan.priceSatang, durationDays: plan.durationDays,
+    limits: { sources: plan.limits.sources, keywords: plan.limits.keywords, postsPerMonth: plan.limits.postsPerMonth,
+      aiRunsPerMonth: 300, historyDays: plan.limits.historyDays, templates: 10, rules: 5 },
+    features: { notifications: true, assistedReplies: true, export: true },
+  })) };
+  const migrated = parsePersistedCatalog(older);
+  expect(migrated.revision).toBe(5);
+  expect(migrated.plans[1].limits).toMatchObject({ commentsPerMonth: 0, templates: 0, rules: 0 });
+  expect(migrated.plans[1].features).toEqual({ feedCollection: true, autoComments: false });
+  expect(migrated.plans[2].limits.commentsPerMonth).toBe(300);
+  expect(migrated.plans[2].features.autoComments).toBe(true);
 });
 
 it("reads the default catalog without writing to the database", async () => {
