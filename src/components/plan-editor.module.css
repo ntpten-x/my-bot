@@ -65,6 +65,9 @@
 }
 .notice svg { flex: 0 0 auto; color: #75beff; }
 .notice strong { color: #fff; margin-right: 5px; }
+.roleLink { color: #a9d8ff; font-weight: 650; text-decoration: underline; text-underline-offset: 2px; }
+.roleLink:hover { color: #fff; }
+.roleLink:focus-visible { outline: 2px solid #7cc5ff; outline-offset: 2px; }
 
 .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 17px; }
 .editorFields { min-width: 0; margin: 0; padding: 0; border: 0; }

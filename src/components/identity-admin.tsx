@@ -5,6 +5,7 @@ import { Ban, Bell, CalendarDays, Check, ChevronLeft, ChevronRight, CircleCheck,
 import { api } from "@/components/api";
 import { Button, Card, Input, Label, Select, Textarea } from "@/components/ui";
 import { OWNER_ROLE, PERMISSIONS, validatePermissions } from "@/lib/identity/permissions";
+import { COMMENT_PLAN_PERMISSIONS, FEED_PLAN_PERMISSIONS, previewRolePlanMatch } from "@/lib/membership/role-plan-policy";
 import styles from "./identity-roles.module.css";
 import userStyles from "./identity-users.module.css";
 
@@ -132,6 +133,12 @@ export function IdentityAdmin({ view, initialData = null }: { view: "users" | "r
   const added = draft.permissions.filter(key => !original?.permissions.includes(key));
   const removed = original?.permissions.filter(key => !draft.permissions.includes(key)) || [];
   const roleChanged = !original || original.name !== draft.name || original.description !== draft.description || added.length > 0 || removed.length > 0;
+  const starterMatch = previewRolePlanMatch("starter", draft.permissions);
+  const proMatch = previewRolePlanMatch("pro", draft.permissions);
+  function addPlanPermissions(keys: readonly string[]) {
+    setDraft(current => ({ ...current, permissions: [...new Set([...current.permissions, ...keys])] }));
+    setReview(false);
+  }
   const matchingRoles = data?.roles.filter(role => `${role.name} ${role.description}`.toLocaleLowerCase().includes(roleQuery.toLocaleLowerCase())) || [];
   const normalizedPermissionQuery = permissionQuery.trim().toLocaleLowerCase();
   const visiblePermissions = PERMISSIONS.filter(([key, label, group]) => `${key} ${label} ${group}`.toLocaleLowerCase().includes(normalizedPermissionQuery));
@@ -267,6 +274,18 @@ export function IdentityAdmin({ view, initialData = null }: { view: "users" | "r
                 </fieldset> : null;
               })}</div>
               {!visiblePermissions.length ? <p className={styles.empty}>ไม่พบสิทธิ์ที่ค้นหา</p> : null}
+              {!ownerRole ? <section className={styles.planMatch} aria-label="ความเข้ากันได้กับแพ็กเกจ">
+                <div className={styles.planMatchHeading}><h3>บทบาทนี้ใช้ร่วมกับแพ็กเกจได้อย่างไร</h3><p>แพ็กเกจเป็นเพดานสิทธิ์ ส่วนบทบาทกำหนดสิ่งที่คนในบัญชีทำได้จริง</p></div>
+                <div className={styles.planMatchRows}>
+                  <div><strong>ทดลอง / เริ่มต้น</strong><span className={starterMatch.canCollectFeed ? styles.planReady : styles.planMissing}>{starterMatch.canCollectFeed ? "พร้อมตั้งค่าและดึงฟีด" : `ขาดสิทธิ์ฟีด ${starterMatch.missingFeed.length} รายการ`}</span></div>
+                  <div><strong>โปร</strong><span className={proMatch.canUseAutoComments ? styles.planReady : styles.planMissing}>{proMatch.canUseAutoComments ? "พร้อมด้าน Role สำหรับฟีดและคอมเมนต์" : `ขาดสิทธิ์ฟีด ${proMatch.missingFeed.length} / คอมเมนต์ ${proMatch.missingComments.length} รายการ`}</span></div>
+                </div>
+                <div className={styles.planPresetActions}>
+                  <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => addPlanPermissions(FEED_PLAN_PERMISSIONS)}>เติมสิทธิ์สำหรับฟีด</Button>
+                  <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => addPlanPermissions([...FEED_PLAN_PERMISSIONS, ...COMMENT_PLAN_PERMISSIONS])}>เติมสิทธิ์สำหรับโปร</Button>
+                </div>
+                <p className={styles.planMatchNote}>ปุ่มนี้เพิ่มสิทธิ์ลงในร่างบทบาทเท่านั้น ต้องทบทวนและบันทึกก่อน และยังไม่เปิดข้อมูลธุรกิจหรือการส่งคอมเมนต์จริง</p>
+              </section> : null}
               <p className={styles.helpText}>สิทธิ์ที่เลือกยังไม่เปิดข้อมูลธุรกิจให้ผู้ใช้ทั่วไปในระยะนี้</p>
             </div> : null}
             {review ? <section className={styles.review} aria-label="ทบทวนก่อนบันทึก"><h3>ตรวจสอบก่อนบันทึก</h3>

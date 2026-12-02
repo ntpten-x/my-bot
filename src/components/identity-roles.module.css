@@ -134,6 +134,18 @@
 .permissionGroup:disabled input { cursor: default; }
 .riskMark { margin-left: 5px; color: #e7c77b; font-size: .59rem; }
 .helpText { margin-top: 12px; color: #aebed0; font-size: .7rem; line-height: 1.5; }
+.planMatch { margin-top: 15px; padding: 13px; border: 1px solid #426386; border-radius: 10px; background: #18304d; }
+.planMatchHeading h3 { font-size: .82rem; font-weight: 700; color: #f0f6ff; }
+.planMatchHeading p, .planMatchNote { margin-top: 3px; color: #b7c9dc; font-size: .7rem; line-height: 1.5; }
+.planMatchRows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.planMatchRows > div { display: grid; gap: 3px; padding: 9px; border: 1px solid #3b5777; border-radius: 7px; background: #14263e; }
+.planMatchRows strong { font-size: .73rem; }
+.planMatchRows span { font-size: .69rem; line-height: 1.35; }
+.planReady { color: #8de0b3; }
+.planMissing { color: #f0c68b; }
+.planPresetActions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+.planPresetActions button { min-height: 30px; border-color: #5a83ad; background: #244365; color: #eef6ff; font-size: .69rem; }
+.planMatchNote { margin-top: 9px; }
 .review,
 .deleteConfirm { display: grid; gap: 7px; margin-top: 15px; padding: 13px; border: 1px solid #2e91e7; border-radius: 9px; background: #1c416b70; font-size: .76rem; }
 .review h3 { font-weight: 700; font-size: .85rem; }
@@ -151,6 +163,10 @@
   .permissionGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .permissionsHeading { align-items: flex-start; flex-direction: column; }
   .permissionTools { justify-content: flex-start; }
+}
+
+@media (max-width: 600px) {
+  .planMatchRows { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 860px) {

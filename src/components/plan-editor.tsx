@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import {
   Check, Clock3, Database, FileText, FlaskConical,
   History, Info, KeyRound, Layers3, MessageCircle, RotateCcw,
@@ -75,7 +76,7 @@ export function PlanEditor({ initialCatalog }: { initialCatalog: PlanCatalog }) 
 
     <div className={styles.notice} role="note">
       <Info size={18} aria-hidden="true" />
-      <p><strong>ฉบับร่างสำหรับวางแผน</strong> ราคาและโควตาในหน้านี้ยังไม่เปิดขาย ไม่เก็บเงิน และไม่ปลดล็อกสิทธิ์ให้สมาชิก</p>
+      <p><strong>ฉบับร่างสำหรับวางแผน</strong> ราคาและโควตาในหน้านี้ยังไม่เปิดขาย ไม่เก็บเงิน และไม่ปลดล็อกสิทธิ์ให้สมาชิก <Link className={styles.roleLink} href="/admin/roles">ตรวจสิทธิ์ตามบทบาท</Link></p>
     </div>
 
     <section className={styles.metrics} aria-label="ภาพรวมแพ็กเกจ">
