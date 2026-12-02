@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarDays, CreditCard, Crown, House, Info, Layers3, Rocket, UserRound } from "lucide-react";
+import { CalendarDays, CreditCard, Crown, Info, Layers3, Rocket, UserRound } from "lucide-react";
 import { redirect } from "next/navigation";
 import { getMemberSession } from "@/lib/identity/member-session";
 import { getPlanCatalog } from "@/lib/membership/catalog-store";
@@ -39,8 +39,6 @@ export default async function AccountPage() {
         <div className={styles.statCard}><span className={styles.statIcon}><CalendarDays size={27} aria-hidden="true" /></span><div><small>ระยะเวลาที่เหลือ</small><strong className={styles.statAccent}>ยังไม่เริ่มรอบ</strong></div></div>
       </div>
     </section>
-
-    <aside className={styles.homeInvite} aria-label="เข้าหน้าหลัก"><House size={28} aria-hidden="true" /><div><strong>เข้าสู่หน้าหลักของระบบ</strong><p>ดูสถานะบัญชีและเมนูฟีเจอร์ได้ตามปกติ ฟีเจอร์ที่ยังไม่มีสิทธิ์จะแจ้งแพ็กเกจเมื่อกดใช้งาน</p></div><Link href="/account/home">เข้าหน้าหลัก</Link></aside>
 
     <section className={styles.section} aria-labelledby="available-plans-title">
       <div className={styles.sectionHeading}><Rocket className={styles.sectionGlyph} size={30} aria-hidden="true" /><div><h2 id="available-plans-title">แพ็กเกจสำหรับการใช้งาน</h2><p>เลือกดูรายละเอียดแพ็กเกจที่เหมาะกับคุณ ยังไม่เปิดสมัครหรือรับชำระเงิน</p></div></div>

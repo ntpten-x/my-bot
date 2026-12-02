@@ -1,9 +1,6 @@
 .memberApp { min-height: 100svh; color: #f4f7fb; color-scheme: dark; background: #0b0f14; }
 .mainColumn { min-width: 0; }
 .mobileBrand { display: none; align-items: center; gap: .45rem; margin-right: auto; font-size: .89rem; }
-.mobileBrand span { margin-left: .25rem; border-radius: 4px; padding: .14rem .35rem; color: #fff; background: #176ce0; font-size: .58rem; font-weight: 700; }
-.headerNotice { display: inline-flex; align-items: center; gap: .4rem; margin-right: 1.2rem; color: #a9c9e6; font-size: .75rem; }
-.headerBell { display: grid; place-items: center; width: 36px; height: 36px; margin-right: .65rem; color: #c5d7ea; }
 .headerProfile { display: flex; align-items: center; gap: .55rem; height: 100%; padding-left: .85rem; border-left: 1px solid #293b53; color: #f2f8ff; text-decoration: none; }
 .headerProfile > span:last-child { display: grid; max-width: 140px; line-height: 1.15; }
 .headerProfile strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .74rem; }
@@ -119,7 +116,6 @@
   .appMain { width: min(100% - 2rem, 1090px); padding-top: 1.4rem; }
 }
 @media (max-width: 600px) {
-  .headerNotice, .headerBell { display: none; }
   .pageHeader { align-items: stretch; flex-direction: column; }
   .toolbar :global(button) { width: 100%; }
   .readonlyBanner { flex-wrap: wrap; }

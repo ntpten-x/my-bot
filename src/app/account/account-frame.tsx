@@ -1,17 +1,6 @@
-import Link from "next/link";
-import { Bot } from "lucide-react";
+import { MemberAppFrame } from "./member-app-frame";
 import styles from "./account.module.css";
 
-export function AccountFrame({ displayName, children }: { displayName: string; children: React.ReactNode }) {
-  const name = displayName.trim() || "สมาชิก";
-  const initial = [...name][0]?.toLocaleUpperCase("th-TH") || "ส";
-  return <div className={styles.shell}>
-    <header className={styles.topbar}>
-      <div className={styles.topbarInner}>
-        <Link href="/account" className={styles.brand}><Bot className={styles.brandIcon} size={30} aria-hidden="true" /><span>MY-BOT</span><span className={styles.brandSub}>ระบบจัดการและทำงานอัตโนมัติ</span></Link>
-        <div className={styles.topUser} aria-label={`บัญชี ${name}`}><span className={styles.topAvatar}>{initial}</span><span>{name}</span></div>
-      </div>
-    </header>
-    <main className={styles.content}>{children}</main>
-  </div>;
+export function AccountFrame({ displayName, section = "account", children }: { displayName: string; section?: "account" | "billing"; children: React.ReactNode }) {
+  return <MemberAppFrame displayName={displayName} selected={section} mainClassName={styles.content}>{children}</MemberAppFrame>;
 }

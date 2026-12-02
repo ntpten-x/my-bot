@@ -18,7 +18,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   const requested = (await searchParams).plan ?? "starter";
   const selected = isPlanId(requested) ? requested : "starter";
   const quote = checkoutPreview(catalog, selected);
-  return <AccountFrame displayName={session.displayName.trim() || session.email}>
+  return <AccountFrame displayName={session.displayName.trim() || session.email} section="billing">
     <Link href="/account" className={styles.backLink}><ArrowLeft size={18} aria-hidden="true" />กลับไปบัญชีของคุณ</Link>
     <div className={styles.billingGrid}>
       <div className={styles.billingMain}>
