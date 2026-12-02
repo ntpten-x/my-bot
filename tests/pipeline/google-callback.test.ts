@@ -43,7 +43,7 @@ afterEach(() => vi.unstubAllEnvs());
 it("registers a member without an owner session and clears any prior owner cookie", async () => {
   mock.register.mockResolvedValue({ isOwner: false, owner: null, user });
   const response = await GET(request());
-  expect(response.headers.get("location")).toBe("http://localhost:8001/account/preview?welcome=1");
+  expect(response.headers.get("location")).toBe("http://localhost:8001/account/home?welcome=1");
   expect(response.cookies.get("mybot_session")?.value).toBe("");
   expect(response.cookies.get("mybot_member_session")?.value).toMatch(/^mbr_/);
   expect(mock.destroySession).toHaveBeenCalledOnce();

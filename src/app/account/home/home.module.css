@@ -1,4 +1,4 @@
-.previewApp { min-height: 100svh; color: #f4f7fb; color-scheme: dark; background: #0b0f14; }
+.memberApp { min-height: 100svh; color: #f4f7fb; color-scheme: dark; background: #0b0f14; }
 .mainColumn { min-width: 0; }
 .mobileBrand { display: none; align-items: center; gap: .45rem; margin-right: auto; font-size: .89rem; }
 .mobileBrand span { margin-left: .25rem; border-radius: 4px; padding: .14rem .35rem; color: #fff; background: #176ce0; font-size: .58rem; font-weight: 700; }
@@ -24,7 +24,8 @@
 .readonlyBanner a:hover { text-decoration: underline; }
 .statusPills { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1rem; }
 .statusPills span { padding: .2rem .5rem; border-radius: 999px; color: #bdd7ef; background: #183049; font-size: .69rem; font-weight: 700; }
-.statusPills span:first-child { color: #80e2b7; background: #12533b66; }
+.statusPills .statusPillApproved { color: #80e2b7; background: #12533b66; }
+.statusPills .statusPillPending { color: #ffdb91; background: #67532a66; }
 .statusPills span:nth-child(3) { color: #ffdb91; background: #67532a66; }
 .overviewSection { margin-top: 1.25rem; padding: 1rem; border: 1px solid #2b3c54; border-radius: 16px; background: #121923; }
 .overviewSection h2 { display: flex; align-items: center; gap: .5rem; margin: 0 0 .85rem; font-size: .94rem; }
@@ -47,31 +48,11 @@
 .checkok strong { color: #51e2aa; }
 .checkwarn strong { color: #f0d06e; }
 .checkCard p { margin: .35rem 0 0; color: #a8bfd4; font-size: .7rem; line-height: 1.4; }
-.demoBody { min-height: 330px; padding: 1.2rem; border: 1px solid #294764; border-radius: 13px; background: linear-gradient(150deg, #12243c, #0d1b2d); }
-.demoIntro { margin: 0 0 1.15rem; color: #bed1e6; font-size: .85rem; line-height: 1.5; }
-.demoSection { margin-top: 1.3rem; }
-.demoSection h3 { margin: 0 0 .75rem; font-size: .96rem; }
-.demoSection p { color: #b3c8dd; font-size: .83rem; line-height: 1.6; }
-.postList { display: grid; gap: .7rem; }
-.post { padding: .9rem; border: 1px solid #345371; border-radius: 10px; background: #102640; }
-.post > div { display: flex; align-items: center; gap: .65rem; }
-.postType { padding: .18rem .5rem; border-radius: 999px; color: #8ce2c0; background: #12544788; font-size: .7rem; font-weight: 700; }
-.post small { color: #98afc7; font-size: .72rem; }
-.post p { margin: .5rem 0 0; color: #e7f1fb; font-size: .82rem; line-height: 1.5; }
-.sourceList { display: grid; gap: .7rem; }
-.sourceList > div { display: flex; align-items: center; gap: .8rem; padding: 1rem; border: 1px solid #345371; border-radius: 10px; background: #102640; }
-.sourceList svg { color: #68c9ff; }
-.sourceList span { display: grid; gap: .18rem; }
-.sourceList strong { font-size: .86rem; }
-.sourceList small { color: #9eb5ce; font-size: .74rem; }
-.sourceList em { margin-left: auto; color: #97cffa; font-size: .73rem; font-style: normal; }
-.keywordList { display: flex; flex-wrap: wrap; gap: .55rem; }
-.keywordList span { padding: .5rem .8rem; border: 1px solid #4676a4; border-radius: 999px; color: #b8e6ff; background: #143a60; font-size: .82rem; }
-.commentFlow { display: grid; gap: .7rem; }
-.commentFlow > div { display: grid; grid-template-columns: 28px 1fr; column-gap: .75rem; padding: .85rem; border: 1px solid #345371; border-radius: 10px; background: #102640; }
-.commentFlow span { display: grid; place-items: center; grid-row: span 2; width: 28px; height: 28px; border-radius: 50%; color: #08243d; background: #65c8ff; font-size: .8rem; font-weight: 800; }
-.commentFlow strong { font-size: .84rem; }
-.commentFlow small { color: #a3b9d1; font-size: .73rem; }
+.lockedPanel { display: grid; justify-items: center; align-content: center; min-height: 340px; margin-top: 1.25rem; padding: 2rem; border: 1px solid #345371; border-radius: 16px; background: radial-gradient(circle at 50% 0%, #183a5a 0, #111b2a 70%); text-align: center; }
+.lockedIcon { display: grid; place-items: center; width: 64px; height: 64px; border: 1px solid #4b8fbd; border-radius: 17px; color: #82d5ff; background: #173a58; }
+.lockedPanel h2 { margin: 1.2rem 0 .45rem; font-size: 1.13rem; }
+.lockedPanel p { max-width: 460px; margin: 0; color: #b7cce0; font-size: .83rem; line-height: 1.6; }
+.lockedTag { display: inline-flex; align-items: center; gap: .4rem; margin-top: 1rem; padding: .35rem .65rem; border: 1px solid #54769b; border-radius: 999px; color: #bddcf4; background: #18324c; font-size: .72rem; }
 .useFeature { display: inline-flex; align-items: center; justify-content: center; gap: .55rem; min-height: 38px; padding: .5rem .8rem; border: 1px solid #3b536d; border-radius: 8px; color: #edf5ff; background: #151d29; cursor: pointer; font: inherit; font-size: .78rem; font-weight: 700; }
 .useFeature:hover { border-color: #78c8f5; background: #203b56; }
 .modalOverlay { position: fixed; z-index: 100; inset: 0; background: #020a17d9; backdrop-filter: blur(7px); }
@@ -128,7 +109,7 @@
 .bottomBar a { flex: 0 0 auto; padding: .65rem .9rem; border-radius: 8px; color: #08233c; background: #66c7ff; font-size: .78rem; font-weight: 700; text-decoration: none; }
 .bottomBar a:hover { background: #8bd9ff; }
 @media (min-width: 768px) {
-  .previewApp { display: grid; grid-template-columns: 244px minmax(0, 1fr); }
+  .memberApp { display: grid; grid-template-columns: 244px minmax(0, 1fr); }
 }
 @media (max-width: 1050px) {
   .checkGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -144,7 +125,7 @@
   .readonlyBanner { flex-wrap: wrap; }
   .readonlyBanner a { margin-left: 1.65rem; }
   .checkGrid { grid-template-columns: 1fr; }
-  .demoBody { padding: .8rem; }
+  .lockedPanel { min-height: 290px; padding: 1.25rem; }
   .coverage, .bottomBar { align-items: flex-start; flex-direction: column; }
   .planTags { justify-content: flex-start; }
   .bottomBar a { width: 100%; text-align: center; }

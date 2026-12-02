@@ -27,7 +27,7 @@ export async function GET(request: Request) {
       return await finishGoogleOwnerLogin(request, config.origin, identity.owner, identity.user);
     }
     const token = await createMemberSession(identity.user.id, identity.user.authVersion);
-    const response = NextResponse.redirect(new URL("/account/preview?welcome=1", config.origin), 303);
+    const response = NextResponse.redirect(new URL("/account/home?welcome=1", config.origin), 303);
     clearLoginCookies(response, request); clearGoogleCookies(response, config.origin);
     response.cookies.set(MEMBER_COOKIE, token, cookieOptions(request));
     return response;

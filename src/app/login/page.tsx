@@ -40,7 +40,7 @@ export default function LoginPage() {
       .then((data) => {
         setPasswordEnabled(data.passwordLoginEnabled !== false);
         if (data.authenticated) router.replace("/feed");
-        else if (data.memberAuthenticated) router.replace("/account/preview?welcome=1");
+        else if (data.memberAuthenticated) router.replace("/account/home?welcome=1");
         else if (data.needsSetup) router.replace("/setup");
       })
       .catch(() => undefined);

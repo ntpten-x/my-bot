@@ -1,14 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowRight, Check, Crown, FlaskConical, Info, LockKeyhole, ShoppingBag, X, Zap } from "lucide-react";
 import type { Plan, PlanId } from "@/lib/membership/catalog";
 import { priceLabel } from "@/lib/membership/catalog";
-import styles from "./preview.module.css";
+import styles from "./home.module.css";
 
-export function PreviewPlanGate({ featureName, actionLabel, plans, supportedPlanIds, autoOpen = false }: {
+export function MemberPlanGate({ featureName, actionLabel, plans, supportedPlanIds, autoOpen = false }: {
   featureName: string;
   actionLabel: string;
   plans: Plan[];
@@ -17,6 +17,10 @@ export function PreviewPlanGate({ featureName, actionLabel, plans, supportedPlan
 }) {
   const [open, setDialogOpen] = useState(autoOpen);
   const [selectedPlanId, setSelectedPlanId] = useState<PlanId>("pro");
+
+  useEffect(() => {
+    if (autoOpen) setDialogOpen(true);
+  }, [autoOpen, featureName]);
 
   function highlights(plan: Plan) {
     return [
@@ -37,7 +41,7 @@ export function PreviewPlanGate({ featureName, actionLabel, plans, supportedPlan
           <Dialog.Close className={styles.modalClose} aria-label="ปิดหน้าต่างแพ็กเกจ"><X size={20} aria-hidden="true" /></Dialog.Close>
           <div className={styles.modalHeader}>
             <div className={styles.modalIcon}><ShoppingBag size={28} aria-hidden="true" /></div>
-            <div><Dialog.Title className={styles.modalTitle}>เลือกแพ็กเกจสำหรับใช้งาน</Dialog.Title><Dialog.Description className={styles.modalDescription}>เลือกดูแพ็กเกจที่เหมาะกับคุณก่อนใช้งาน <strong>{featureName}</strong> ระบบยังไม่เปิดรับสมัครแพ็กเกจหรือชำระเงิน</Dialog.Description></div>
+            <div><Dialog.Title className={styles.modalTitle}>เลือกแพ็กเกจสำหรับใช้งาน</Dialog.Title><Dialog.Description className={styles.modalDescription}>ฟีเจอร์ <strong>{featureName}</strong> ยังล็อกสำหรับบัญชีของคุณ เลือกดูแพ็กเกจที่รองรับได้ ระบบยังไม่เปิดรับสมัครหรือชำระเงิน</Dialog.Description></div>
           </div>
           <div className={styles.modalPlans}>{plans.map(plan => {
             const selected = selectedPlanId === plan.id;
@@ -52,8 +56,8 @@ export function PreviewPlanGate({ featureName, actionLabel, plans, supportedPlan
               <Link className={styles.modalPlanLink} href={`/account/billing?plan=${plan.id}`} onClick={() => setDialogOpen(false)}>ดูรายละเอียด <ArrowRight size={16} aria-hidden="true" /></Link>
             </article>;
           })}</div>
-          <div className={styles.modalNotice}><Info size={21} aria-hidden="true" /><p><strong>หมายเหตุ:</strong> การเลือกแพ็กเกจในหน้านี้ใช้ดูตัวอย่างเท่านั้น ยังไม่สมัคร ไม่เปิดสิทธิ์ และไม่มีการสร้างรายการชำระเงิน</p></div>
-          <div className={styles.modalFooter}><Link className={styles.modalLater} href="/account" onClick={() => setDialogOpen(false)}>ภายหลัง</Link><Dialog.Close className={styles.modalDismiss}>ดูตัวอย่างต่อ <ArrowRight size={17} aria-hidden="true" /></Dialog.Close></div>
+          <div className={styles.modalNotice}><Info size={21} aria-hidden="true" /><p><strong>หมายเหตุ:</strong> การเลือกแพ็กเกจตอนนี้ยังไม่ใช่การสมัคร ไม่เปิดสิทธิ์ และไม่มีการสร้างรายการชำระเงิน</p></div>
+          <div className={styles.modalFooter}><Link className={styles.modalLater} href="/account" onClick={() => setDialogOpen(false)}>ไปหน้าบัญชี</Link><Dialog.Close className={styles.modalDismiss}>กลับไปหน้าระบบ <ArrowRight size={17} aria-hidden="true" /></Dialog.Close></div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

@@ -87,13 +87,13 @@
 .noteCard svg { flex: 0 0 auto; color: var(--blue); }
 .noteCard strong { font-size: .9rem; }
 .noteCard p { margin: .18rem 0 0; color: var(--muted); font-size: .8rem; line-height: 1.55; }
-.previewInvite { display: flex; align-items: center; gap: 1rem; margin-top: 1.4rem; padding: 1rem 1.2rem; border: 1px solid #5bbdf8; border-radius: 13px; background: linear-gradient(105deg, #1a4b78, #102e50); }
-.previewInvite > svg { flex: 0 0 auto; color: #85d8ff; }
-.previewInvite div { flex: 1 1 auto; }
-.previewInvite strong { display: block; font-size: .92rem; }
-.previewInvite p { margin: .18rem 0 0; color: #c0d7ed; font-size: .78rem; line-height: 1.5; }
-.previewInvite a { flex: 0 0 auto; padding: .55rem .8rem; border: 1px solid #8bd9ff; border-radius: 8px; color: #f5fbff; font-size: .78rem; font-weight: 700; text-decoration: none; }
-.previewInvite a:hover { background: #29669a; }
+.homeInvite { display: flex; align-items: center; gap: 1rem; margin-top: 1.4rem; padding: 1rem 1.2rem; border: 1px solid #5bbdf8; border-radius: 13px; background: linear-gradient(105deg, #1a4b78, #102e50); }
+.homeInvite > svg { flex: 0 0 auto; color: #85d8ff; }
+.homeInvite div { flex: 1 1 auto; }
+.homeInvite strong { display: block; font-size: .92rem; }
+.homeInvite p { margin: .18rem 0 0; color: #c0d7ed; font-size: .78rem; line-height: 1.5; }
+.homeInvite a { flex: 0 0 auto; padding: .55rem .8rem; border: 1px solid #8bd9ff; border-radius: 8px; color: #f5fbff; font-size: .78rem; font-weight: 700; text-decoration: none; }
+.homeInvite a:hover { background: #29669a; }
 .backLink { display: inline-flex; align-items: center; gap: .45rem; margin-bottom: 1.4rem; color: #d7e9fa; text-decoration: none; font-size: .9rem; }
 .backLink:hover { color: var(--blue); }
 .billingGrid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(315px, .9fr); align-items: start; gap: 1.35rem; }
@@ -162,7 +162,7 @@
   .optionPrice { font-size: 1.06rem; }
   .optionDays { font-size: .7rem; }
   .selectionCard, .summaryCard { padding: 1rem; }
-  .previewInvite { align-items: flex-start; flex-wrap: wrap; }
-  .previewInvite div { flex-basis: calc(100% - 48px); }
-  .previewInvite a { margin-left: 42px; }
+  .homeInvite { align-items: flex-start; flex-wrap: wrap; }
+  .homeInvite div { flex-basis: calc(100% - 48px); }
+  .homeInvite a { margin-left: 42px; }
 }
