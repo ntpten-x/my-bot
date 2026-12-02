@@ -1,0 +1,35 @@
+// @vitest-environment jsdom
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+vi.mock("../../src/app/account/preview/preview.module.css", () => ({ default: {} }));
+
+import { PreviewPlanGate } from "../../src/app/account/preview/plan-gate";
+import { DEFAULT_CATALOG } from "../../src/lib/membership/catalog";
+
+let container: HTMLDivElement;
+let root: ReturnType<typeof createRoot>;
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  vi.unstubAllGlobals();
+});
+
+it("opens the plan modal on member entry and reopens it when a locked action is pressed", async () => {
+  await act(async () => root.render(React.createElement(PreviewPlanGate, { featureName: "คอมเมนต์อัตโนมัติ", actionLabel: "ตั้งกฎคอมเมนต์", plans: DEFAULT_CATALOG.plans, supportedPlanIds: ["pro"], autoOpen: true })));
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("ระบบยังไม่เปิดรับสมัครแพ็กเกจ");
+  expect(document.querySelector('[role="dialog"]')?.textContent).toContain("โปร");
+  await act(async () => (document.querySelector('button[aria-label="ปิดหน้าต่างแพ็กเกจ"]') as HTMLButtonElement).click());
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  await act(async () => (container.querySelector("button") as HTMLButtonElement).click());
+  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+});
