@@ -7,7 +7,7 @@ import { allowedCorsOrigin, selfOriginOf } from "./lib/request-security";
 
 // /account uses a separate, server-checked registration session. It must never
 // grant access to the legacy app or to its extension auto-connect surface.
-const PUBLIC_PATHS = new Set(["/login", "/login/google-mfa", "/account", "/setup", "/reset-password"]);
+const PUBLIC_PATHS = new Set(["/login", "/login/google-mfa", "/account", "/account/billing", "/setup", "/reset-password"]);
 
 function applyCors(request: NextRequest, response: NextResponse) {
   const origin = allowedCorsOrigin(request.headers.get("origin"), selfOriginOf(request.headers, request.url));

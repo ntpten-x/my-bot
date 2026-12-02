@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
+import Link from "next/link";
 import { getMemberSession } from "@/lib/identity/member-session";
 import { getPlanCatalog } from "@/lib/membership/catalog-store";
 import { priceLabel } from "@/lib/membership/catalog";
@@ -34,6 +35,7 @@ export default async function AccountPage() {
             <p className="mt-1 text-xl font-semibold">{priceLabel(plan.priceSatang)} <span className="text-xs font-normal text-muted">/ {plan.durationDays} วัน</span></p>
             <p className="mt-2 text-muted">{plan.description}</p>
             <ul className="mt-3 space-y-1 text-muted"><li>ดึงฟีด: มี</li><li>คอมเมนต์อัตโนมัติ: {plan.features.autoComments ? "มีสิทธิ์เมื่อระบบเปิดและยินยอมแยก" : "ไม่มี"}</li><li>แหล่งข้อมูล {plan.limits.sources} แห่ง</li><li>คำสำคัญ {plan.limits.keywords} คำ</li><li>โพสต์ {plan.limits.postsPerMonth.toLocaleString("th-TH")} รายการต่อรอบ</li><li>ประวัติ {plan.limits.historyDays} วัน</li>{plan.features.autoComments ? <><li>คอมเมนต์สูงสุด {plan.limits.commentsPerMonth.toLocaleString("th-TH")} ครั้งต่อรอบ</li><li>ข้อความสำเร็จรูป {plan.limits.templates} ชุด · กฎ {plan.limits.rules} ข้อ</li></> : null}</ul>
+            <Link href={`/account/billing?plan=${plan.id}`} className="mt-4 inline-flex rounded-lg border border-accent px-3 py-2 font-medium text-accent hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">ดูสรุปแพ็กเกจ</Link>
           </div>)}</div>
         </section>
         <AccountLogout />
