@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, CreditCard, LockKeyhole, ShieldCheck } from "lucide-react";
+import { ArrowLeft, CircleCheck, CreditCard, Crown, FileText, Info, Layers3, LockKeyhole, Send, ShieldCheck, Zap } from "lucide-react";
 import { getMemberSession } from "@/lib/identity/member-session";
 import { getPlanCatalog } from "@/lib/membership/catalog-store";
 import { priceLabel } from "@/lib/membership/catalog";
 import { checkoutPreview, isPlanId } from "@/lib/membership/checkout";
+import { AccountFrame } from "../account-frame";
+import { PlanFeatures } from "../plan-features";
+import styles from "../account.module.css";
 
 export const dynamic = "force-dynamic";
 
@@ -15,29 +18,30 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   const requested = (await searchParams).plan ?? "starter";
   const selected = isPlanId(requested) ? requested : "starter";
   const quote = checkoutPreview(catalog, selected);
-  return (
-    <main className="min-h-svh bg-bg px-4 py-9 text-fg sm:py-14">
-      <div className="mx-auto max-w-5xl">
-        <Link href="/account" className="inline-flex items-center gap-2 text-sm text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"><ArrowLeft size={16} aria-hidden="true" /> กลับไปบัญชีของคุณ</Link>
-        <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_360px] lg:items-start">
-          <div>
-            <div className="mb-6 flex items-center gap-3"><div className="rounded-xl border border-line bg-card p-3 text-accent"><CreditCard size={23} aria-hidden="true" /></div><div><h1 className="text-2xl font-semibold sm:text-3xl">ตรวจสอบแพ็กเกจ</h1><p className="text-sm text-muted">เลือกแพ็กเกจแล้วดูรายละเอียดก่อนเปิดรับชำระเงิน</p></div></div>
-            <div className="rounded-2xl border border-line bg-card p-5 sm:p-6">
-              <h2 className="font-semibold">แพ็กเกจที่ต้องการ</h2>
-              <div className="mt-4 grid gap-3 sm:grid-cols-3">{catalog.plans.map(plan => <Link key={plan.id} href={`/account/billing?plan=${plan.id}`} aria-current={plan.id === selected ? "true" : undefined} className={`rounded-xl border p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${plan.id === selected ? "border-accent bg-accent/10" : "border-line bg-bg hover:border-accent/50"}`}><span className="block font-semibold">{plan.name}</span><span className="mt-2 block text-lg font-semibold">{priceLabel(plan.priceSatang)}</span><span className="block text-xs text-muted">{plan.durationDays} วัน</span></Link>)}</div>
-              <div className="mt-6 border-t border-line pt-5 text-sm leading-7"><h3 className="font-semibold">สิ่งที่รวมในแพ็กเกจ {quote.plan.name}</h3><ul className="mt-2 text-muted"><li>ดึงฟีดจาก {quote.plan.limits.sources} แหล่งข้อมูล</li><li>คำสำคัญ {quote.plan.limits.keywords} คำ และโพสต์ {quote.plan.limits.postsPerMonth.toLocaleString("th-TH")} รายการต่อรอบ</li><li>คอมเมนต์อัตโนมัติ: {quote.plan.features.autoComments ? `สูงสุด ${quote.plan.limits.commentsPerMonth.toLocaleString("th-TH")} ครั้งต่อรอบ เมื่อได้รับอนุญาตและเปิดระบบ` : "ไม่รวม"}</li></ul></div>
-            </div>
-          </div>
-          <aside className="rounded-2xl border border-line bg-card p-6" aria-label="สรุปยอด">
-            <h2 className="text-lg font-semibold">สรุปยอด</h2>
-            <dl className="mt-5 space-y-3 text-sm"><div className="flex justify-between gap-3"><dt className="text-muted">แพ็กเกจ</dt><dd className="font-medium">{quote.plan.name}</dd></div><div className="flex justify-between gap-3"><dt className="text-muted">ระยะเวลา</dt><dd>{quote.periodDays} วัน</dd></div><div className="flex justify-between gap-3 border-t border-line pt-4 text-base"><dt className="font-semibold">ยอดตามราคาแพ็กเกจ</dt><dd className="text-xl font-semibold text-accent">{priceLabel(quote.amountSatang)}</dd></div></dl>
-            <div className="mt-5 rounded-xl border border-line bg-bg p-4 text-sm leading-6"><div className="flex items-start gap-2"><LockKeyhole size={17} className="mt-1 shrink-0 text-accent" aria-hidden="true" /><div><p className="font-medium">ยังไม่เปิดรับชำระเงิน</p><p className="mt-1 text-muted">หน้านี้เป็นตัวอย่างสรุปแพ็กเกจ ยังไม่มี QR หรือช่องทางจ่ายเงิน และยังไม่เปิดสิทธิ์การใช้งาน</p></div></div></div>
-            <button type="button" disabled className="mt-5 w-full cursor-not-allowed rounded-xl bg-accent/40 px-4 py-3 font-semibold text-fg/70" aria-describedby="payment-unavailable">{quote.amountSatang === 0 ? "ยังไม่เปิดทดลองใช้" : "ยังไม่เปิดชำระเงิน"}</button>
-            <p id="payment-unavailable" className="mt-3 text-xs leading-5 text-muted">เมื่อเชื่อมธนาคารและเปิดระบบสมาชิกแล้ว จึงจะเริ่มขั้นตอนสมัครได้ ราคาและเงื่อนไขอาจเปลี่ยนก่อนเปิดจริง</p>
-            <p className="mt-5 flex items-center gap-2 border-t border-line pt-4 text-xs text-muted"><ShieldCheck size={15} aria-hidden="true" /> ไม่มีการสร้างรายการชำระหรือหักเงิน</p>
-          </aside>
-        </div>
+  return <AccountFrame displayName={session.displayName.trim() || session.email}>
+    <Link href="/account" className={styles.backLink}><ArrowLeft size={18} aria-hidden="true" />กลับไปบัญชีของคุณ</Link>
+    <div className={styles.billingGrid}>
+      <div className={styles.billingMain}>
+        <div className={`${styles.titleRow} ${styles.billingTitle}`}><span className={styles.titleIcon}><CreditCard size={29} aria-hidden="true" /></span><div><h1 className={styles.pageTitle}>ตรวจสอบแพ็กเกจ</h1><p className={styles.subtitle}>เลือกแพ็กเกจและตรวจสอบรายละเอียดก่อนเปิดรับชำระเงิน</p></div></div>
+        <section className={styles.selectionCard} aria-labelledby="choose-plan-title">
+          <h2 id="choose-plan-title"><Layers3 size={26} aria-hidden="true" />แพ็กเกจที่ต้องการ</h2>
+          <div className={styles.optionGrid}>{catalog.plans.map(plan => <Link key={plan.id} href={`/account/billing?plan=${plan.id}`} aria-current={plan.id === selected ? "true" : undefined} className={`${styles.option} ${plan.id === selected ? styles.optionSelected : ""}`}>
+            {plan.id === "trial" ? <Send className={styles.optionIcon} size={23} aria-hidden="true" /> : plan.id === "starter" ? <Zap className={styles.optionIcon} size={23} aria-hidden="true" /> : <Crown className={styles.optionIcon} size={23} aria-hidden="true" />}
+            {plan.id === selected ? <span className={styles.optionCheck}><CircleCheck size={16} aria-hidden="true" /></span> : null}
+            <span className={styles.optionName}>{plan.name}</span><span className={styles.optionPrice}>{priceLabel(plan.priceSatang)}</span><span className={styles.optionDays}>{plan.durationDays} วัน</span>
+          </Link>)}</div>
+          <div className={styles.included}><h3>สิ่งที่รวมในแพ็กเกจ {quote.plan.name}</h3><PlanFeatures plan={quote.plan} detailed /></div>
+          <div className={styles.paymentInfo}><Info size={23} aria-hidden="true" /><div><strong>อยู่ระหว่างเตรียมระบบชำระเงิน</strong><p>หน้านี้ใช้ตรวจสอบราคาและรายละเอียดแพ็กเกจเท่านั้น ยังไม่มีการสร้างรายการชำระหรือเริ่มใช้งานแพ็กเกจ</p></div></div>
+        </section>
       </div>
-    </main>
-  );
+      <aside className={styles.summaryCard} aria-label="สรุปยอด">
+        <h2><FileText size={26} aria-hidden="true" />สรุปยอด</h2>
+        <dl><div><dt>แพ็กเกจ</dt><dd>{quote.plan.name}</dd></div><div><dt>ระยะเวลา</dt><dd>{quote.periodDays} วัน</dd></div><div className={styles.summaryTotal}><dt>ราคาตามแพ็กเกจ</dt><dd>{priceLabel(quote.amountSatang)}</dd></div></dl>
+        <div className={styles.paymentBox}><LockKeyhole size={22} aria-hidden="true" /><div><strong>ยังไม่เปิดรับชำระเงินจริง</strong><p>ขณะนี้ยังไม่มี QR หรือช่องทางชำระเงิน การเลือกแพ็กเกจไม่เปิดสิทธิ์การใช้งาน</p></div></div>
+        <button type="button" disabled className={styles.disabledPay} aria-describedby="payment-unavailable">{quote.amountSatang === 0 ? "ยังไม่เปิดทดลองใช้" : "ยังไม่เปิดชำระเงิน"}</button>
+        <p id="payment-unavailable" className={styles.paymentFoot}>เมื่อระบบสมาชิกและการชำระเงินพร้อมใช้งาน จึงจะเริ่มสมัครแพ็กเกจได้ ราคาและเงื่อนไขอาจเปลี่ยนก่อนเปิดจริง</p>
+        <div className={styles.safeFoot}><ShieldCheck size={18} aria-hidden="true" />ไม่มีการตัดเงินหรือเริ่มรอบอัตโนมัติ</div>
+      </aside>
+    </div>
+  </AccountFrame>;
 }

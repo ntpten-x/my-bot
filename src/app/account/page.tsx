@@ -1,45 +1,58 @@
-import { redirect } from "next/navigation";
-import { ShieldCheck } from "lucide-react";
 import Link from "next/link";
+import { CalendarDays, CreditCard, Crown, Info, Layers3, Rocket, UserRound } from "lucide-react";
+import { redirect } from "next/navigation";
 import { getMemberSession } from "@/lib/identity/member-session";
 import { getPlanCatalog } from "@/lib/membership/catalog-store";
 import { priceLabel } from "@/lib/membership/catalog";
+import { AccountFrame } from "./account-frame";
+import { PlanFeatures } from "./plan-features";
 import { AccountLogout } from "./sign-out";
+import styles from "./account.module.css";
 
 export const dynamic = "force-dynamic";
+
 export default async function AccountPage() {
   const session = await getMemberSession();
   if (!session) redirect("/login");
   const catalog = await getPlanCatalog();
-  return (
-    <main className="min-h-svh bg-bg px-4 py-12 text-fg">
-      <section className="mx-auto w-full max-w-5xl space-y-6 rounded-2xl border border-line bg-card p-7 sm:p-9" aria-labelledby="account-title">
-        <ShieldCheck size={32} className="text-accent" aria-hidden="true" />
-        <div>
-          <h1 id="account-title" className="text-2xl font-semibold">บัญชีของคุณ</h1>
-          <p className="mt-2 break-all text-sm text-muted">{session.email}</p>
-        </div>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-sm">
-          <dt className="text-muted">ชื่อ</dt><dd>{session.displayName}</dd>
-          <dt className="text-muted">บทบาท</dt><dd>{session.roleName}</dd>
-          <dt className="text-muted">สถานะบัญชี</dt><dd>{session.status === "active" ? "อนุมัติบัญชีแล้ว" : "รอการอนุมัติ"}</dd>
-        </dl>
-        <div className="rounded-xl border border-line bg-bg p-4 text-sm leading-7">
-          <h2 className="font-medium">พื้นที่ส่วนตัวยังไม่เปิดให้ใช้งาน</h2>
-          <p className="mt-1 text-muted">ลงทะเบียนด้วย Google แล้ว ระบบกำลังเตรียมการแยกข้อมูลแต่ละบัญชี เพื่อป้องกันไม่ให้เห็นข้อมูลของผู้ใช้อื่น บทบาทที่ได้รับยังไม่เปิดสิทธิ์ใช้ฟีเจอร์เดิมจนกว่าการตรวจแยกข้อมูลจะครบ</p>
-        </div>
-        <section aria-labelledby="plans-title" className="space-y-4">
-          <div><h2 id="plans-title" className="text-lg font-semibold">แพ็กเกจที่กำลังเตรียม</h2><p className="mt-1 text-sm text-muted">ราคาและขอบเขตต่อรอบเป็นฉบับร่าง ยังไม่เปิดสมัครหรือรับชำระเงิน</p></div>
-          <div className="grid gap-3 md:grid-cols-3">{catalog.plans.map(plan => <div key={plan.id} className="rounded-xl border border-line bg-bg p-4 text-sm">
-            <h3 className="font-semibold">{plan.name}</h3>
-            <p className="mt-1 text-xl font-semibold">{priceLabel(plan.priceSatang)} <span className="text-xs font-normal text-muted">/ {plan.durationDays} วัน</span></p>
-            <p className="mt-2 text-muted">{plan.description}</p>
-            <ul className="mt-3 space-y-1 text-muted"><li>ดึงฟีด: มี</li><li>คอมเมนต์อัตโนมัติ: {plan.features.autoComments ? "มีสิทธิ์เมื่อระบบเปิดและยินยอมแยก" : "ไม่มี"}</li><li>แหล่งข้อมูล {plan.limits.sources} แห่ง</li><li>คำสำคัญ {plan.limits.keywords} คำ</li><li>โพสต์ {plan.limits.postsPerMonth.toLocaleString("th-TH")} รายการต่อรอบ</li><li>ประวัติ {plan.limits.historyDays} วัน</li>{plan.features.autoComments ? <><li>คอมเมนต์สูงสุด {plan.limits.commentsPerMonth.toLocaleString("th-TH")} ครั้งต่อรอบ</li><li>ข้อความสำเร็จรูป {plan.limits.templates} ชุด · กฎ {plan.limits.rules} ข้อ</li></> : null}</ul>
-            <Link href={`/account/billing?plan=${plan.id}`} className="mt-4 inline-flex rounded-lg border border-accent px-3 py-2 font-medium text-accent hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">ดูสรุปแพ็กเกจ</Link>
-          </div>)}</div>
-        </section>
-        <AccountLogout />
-      </section>
-    </main>
-  );
+  const name = session.displayName.trim() || session.email;
+  const initial = [...name][0]?.toLocaleUpperCase("th-TH") || "ส";
+  return <AccountFrame displayName={name}>
+    <div className={styles.titleRow}>
+      <span className={styles.titleIcon}><UserRound size={29} aria-hidden="true" /></span>
+      <div><h1 className={styles.pageTitle}>บัญชีของคุณ</h1><p className={styles.subtitle}>ข้อมูลบัญชีและการใช้งานแพ็กเกจสมาชิกของคุณ</p></div>
+    </div>
+
+    <section className={styles.profileCard} aria-label="ข้อมูลบัญชี">
+      <span className={styles.avatar} aria-hidden="true">{initial}</span>
+      <div className={styles.profileIdentity}><strong>{name}</strong><span>{session.email}</span></div>
+      <div className={styles.profileMeta}><small>บทบาท</small><strong>{session.roleName}</strong></div>
+      <div className={styles.profileMeta}><small>สถานะบัญชี</small><strong className={`${styles.status} ${session.status === "active" ? styles.statusActive : styles.statusPending}`}>{session.status === "active" ? "อนุมัติแล้ว" : "รอการอนุมัติ"}</strong></div>
+      <AccountLogout />
+    </section>
+
+    <section className={styles.section} aria-labelledby="account-summary-title">
+      <div className={styles.sectionHeading}><Layers3 className={styles.sectionGlyph} size={30} aria-hidden="true" /><div><h2 id="account-summary-title">ภาพรวมแพ็กเกจ</h2><p>สถานะการสมัครและการชำระเงินของบัญชีนี้</p></div></div>
+      <div className={styles.stats}>
+        <div className={styles.statCard}><span className={styles.statIcon}><Crown size={27} aria-hidden="true" /></span><div><small>แพ็กเกจปัจจุบัน</small><strong>ยังไม่มีแพ็กเกจ</strong></div></div>
+        <div className={styles.statCard}><span className={styles.statIcon}><CreditCard size={27} aria-hidden="true" /></span><div><small>สถานะการชำระเงิน</small><strong>ยังไม่เปิดรับชำระ</strong></div></div>
+        <div className={styles.statCard}><span className={styles.statIcon}><CalendarDays size={27} aria-hidden="true" /></span><div><small>ระยะเวลาที่เหลือ</small><strong className={styles.statAccent}>ยังไม่เริ่มรอบ</strong></div></div>
+      </div>
+    </section>
+
+    <section className={styles.section} aria-labelledby="available-plans-title">
+      <div className={styles.sectionHeading}><Rocket className={styles.sectionGlyph} size={30} aria-hidden="true" /><div><h2 id="available-plans-title">แพ็กเกจสำหรับการใช้งาน</h2><p>เลือกดูรายละเอียดแพ็กเกจที่เหมาะกับคุณ ยังไม่เปิดสมัครหรือรับชำระเงิน</p></div></div>
+      <div className={styles.planGrid}>
+        {catalog.plans.map(plan => <article key={plan.id} className={`${styles.planCard} ${plan.id === "pro" ? styles.planFeatured : ""}`}>
+          <div className={styles.planTop}><h3 className={styles.planTitle}>{plan.name}</h3>{plan.id === "pro" ? <span className={styles.recommend}>แนะนำ</span> : null}</div>
+          <p className={styles.planDescription}>{plan.description}</p>
+          <div className={styles.price}><strong>{priceLabel(plan.priceSatang)}</strong><span>/ {plan.durationDays} วัน</span></div>
+          <PlanFeatures plan={plan} />
+          <Link className={styles.planLink} href={`/account/billing?plan=${plan.id}`}>{plan.id === "pro" ? "ดูแพ็กเกจโปร" : "ดูรายละเอียดแพ็กเกจ"}</Link>
+        </article>)}
+      </div>
+    </section>
+
+    <aside className={styles.noteCard} aria-label="หมายเหตุการใช้งาน"><Info size={24} aria-hidden="true" /><div><strong>หมายเหตุการใช้งาน</strong><p>แพ็กเกจและราคาเป็นข้อมูลเตรียมเปิดบริการ พื้นที่ส่วนตัวของสมาชิกยังอยู่ระหว่างแยกข้อมูลและตรวจสิทธิ์ จึงยังไม่เริ่มรอบการใช้งานหรือเปิดรับชำระเงิน</p></div></aside>
+  </AccountFrame>;
 }
