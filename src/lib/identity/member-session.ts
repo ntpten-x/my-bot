@@ -43,7 +43,9 @@ export async function getMemberSession(request?: Request) {
     userId: session.userId, email: session.user.email, displayName: session.user.displayName,
     status: session.user.status, roleName: session.user.role.name, workspaceId: session.user.workspace?.id ?? null,
     assignedPermissions: session.user.role.permissions.map(item => item.permissionKey),
-    permissions: effectivePermissions({ isOwner: false, status: session.user.status, permissions: session.user.role.permissions.map(item => item.permissionKey) }),
+    permissions: effectivePermissions({ isOwner: false, status: session.user.status,
+      userId: session.userId, workspaceId: session.user.workspace?.id, workspaceStatus: session.user.workspace?.status,
+      permissions: session.user.role.permissions.map(item => item.permissionKey) }),
   };
 }
 

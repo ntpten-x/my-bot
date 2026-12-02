@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BUILTIN_ROLES, effectivePermissions, PERMISSIONS, TENANT_FEATURES_READY, validatePermissions } from "../../src/lib/identity/permissions";
+import { BUILTIN_ROLES, effectivePermissions, memberPermissionsForVerifiedSubscription, OWNER_ROLE, PERMISSIONS, TENANT_FEATURES_READY, validatePermissions } from "../../src/lib/identity/permissions";
 import { googleConfig, googleRequestAllowed, normalizeEmail } from "../../src/lib/identity/config";
 
 afterEach(() => vi.unstubAllEnvs());
@@ -7,7 +7,8 @@ describe("permission catalog and safe rollout", () => {
   it.each(BUILTIN_ROLES)("validates the $name template", role => {
     expect(validatePermissions(role.permissions).length).toBe(role.permissions.length);
     expect(role.permissions.some(key => key.startsWith("platform."))).toBe(false);
-    expect(role.permissions).not.toContain("comments.control");
+    if (role.id === "builtin_member") expect(role.permissions).toContain("comments.control");
+    else expect(role.permissions).not.toContain("comments.control");
     expect(role.permissions).not.toContain("summaries.send");
   });
   it("rejects wildcards, invented keys and missing read dependencies", () => {
@@ -26,6 +27,36 @@ describe("permission catalog and safe rollout", () => {
     expect(effectivePermissions({ isOwner: true, status: "active", permissions: [] })).toHaveLength(PERMISSIONS.length);
     expect(effectivePermissions({ isOwner: true, status: "suspended", permissions: [] })).toEqual([]);
     expect(effectivePermissions({ isOwner: true, status: "pending", permissions: [] })).toEqual([]);
+  });
+});
+
+describe("verified member entitlement policy", () => {
+  const now = new Date("2026-12-02T12:00:00Z");
+  const base = {
+    userId: "member-a", workspaceId: "workspace-a", workspaceStatus: "active", status: "active",
+    permissions: OWNER_ROLE.permissions, now,
+    subscription: { userId: "member-a", workspaceId: "workspace-a", planId: "pro" as const,
+      status: "active" as const, activationSource: "verified_payment" as const,
+      startsAt: new Date("2026-12-01T00:00:00Z"), endsAt: new Date("2026-12-31T00:00:00Z") },
+  };
+  it("requires the same active user and workspace and a verified active period", () => {
+    expect(memberPermissionsForVerifiedSubscription(base)).toContain("comments.control");
+    expect(memberPermissionsForVerifiedSubscription({ ...base, workspaceId: "workspace-b" })).toEqual([]);
+    expect(memberPermissionsForVerifiedSubscription({ ...base, userId: "member-b" })).toEqual([]);
+    expect(memberPermissionsForVerifiedSubscription({ ...base, workspaceStatus: "suspended" })).toEqual([]);
+    expect(memberPermissionsForVerifiedSubscription({ ...base, status: "pending" })).toEqual([]);
+    expect(memberPermissionsForVerifiedSubscription({ ...base, subscription: { ...base.subscription, status: "canceled" } })).toEqual([]);
+    expect(memberPermissionsForVerifiedSubscription({ ...base, now: base.subscription.endsAt })).toEqual([]);
+    expect(memberPermissionsForVerifiedSubscription({ ...base, subscription: null })).toEqual([]);
+    expect(memberPermissionsForVerifiedSubscription({ ...base, subscription: { ...base.subscription, activationSource: "issued_trial" } })).toEqual([]);
+  });
+  it("intersects plan and role and requires explicit trial issuance", () => {
+    const starter = memberPermissionsForVerifiedSubscription({ ...base, subscription: { ...base.subscription, planId: "starter" } });
+    expect(starter).toContain("collector.ingest");
+    expect(starter).not.toContain("comments.control");
+    expect(starter.some(key => key.startsWith("platform."))).toBe(false);
+    expect(memberPermissionsForVerifiedSubscription({ ...base, permissions: ["posts.read"] })).toEqual(["posts.read"]);
+    expect(memberPermissionsForVerifiedSubscription({ ...base, subscription: { ...base.subscription, planId: "trial", activationSource: "issued_trial" } })).toContain("posts.read");
   });
 });
 

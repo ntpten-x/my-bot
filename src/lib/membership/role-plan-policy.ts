@@ -1,8 +1,8 @@
 import type { Permission } from "@/lib/identity/permissions";
 import type { PlanId } from "./catalog";
 
-// These are ceilings for a future verified subscription. They do not grant
-// access by themselves: the member tenant gate and subscription are still off.
+// Shared plan ceilings. They never grant access by themselves: a live member
+// request also needs tenant isolation, a verified subscription and a role.
 export const FEED_PLAN_PERMISSIONS = [
   "posts.read",
   "sources.read", "sources.create", "sources.update", "sources.fetch",

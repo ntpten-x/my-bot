@@ -21,12 +21,13 @@ describe("plan and role compatibility preview", () => {
     }
   });
 
-  it("reports that the current Member role can collect feed but lacks Pro comment controls", () => {
+  it("makes the default Member role compatible with Pro but still gates comments by plan", () => {
     const result = previewRolePlanMatch("pro", BUILTIN_ROLES[0].permissions);
     expect(result.canCollectFeed).toBe(true);
-    expect(result.canUseAutoComments).toBe(false);
-    expect(result.missingComments).toContain("comments.control");
-    expect(previewRolePlanMatch("pro", [...BUILTIN_ROLES[0].permissions, ...COMMENT_PLAN_PERMISSIONS]).canUseAutoComments).toBe(true);
+    expect(result.canUseAutoComments).toBe(true);
+    expect(result.missingComments).toEqual([]);
+    expect(previewRolePlanMatch("starter", BUILTIN_ROLES[0].permissions).canUseAutoComments).toBe(false);
+    expect(previewRolePlanMatch("pro", BUILTIN_ROLES[2].permissions).canUseAutoComments).toBe(false);
   });
 
   it("does not treat a Viewer or unknown plan as feed collection authority", () => {

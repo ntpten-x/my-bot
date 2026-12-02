@@ -1,3 +1,5 @@
+import { planPermissionCeiling } from "../membership/role-plan-policy";
+
 // This catalog is shared by the server and the role editor. Never trust a
 // client-supplied role name, wildcard, or an unknown permission key.
 export const PERMISSIONS = [
@@ -86,18 +88,21 @@ const member: Permission[] = [
   "keywords.manage", "templates.read", "templates.manage", "notifications.read", "notifications.manage",
   "summaries.read", "devices.read", "devices.pair", "devices.revoke", "collector.ingest",
   "workspace.settings.read", "workspace.settings.update",
+  // These controls are only usable with a verified Pro subscription and the
+  // independent browser-comment consent, pinning and quota checks.
+  "rules.read", "rules.manage", "comments.read", "comments.rules.manage", "comments.control",
 ];
 export const OWNER_ROLE = {
   id: "builtin_owner", name: "Super Admin", description: "เจ้าของระบบ สิทธิ์สูงสุด ผูกกับบัญชี Google เจ้าของเท่านั้น",
   permissions: PERMISSIONS.map(([key]) => key),
 };
 export const BUILTIN_ROLES = [
-  { id: "builtin_member", name: "Member", description: "จัดการข้อมูลและอุปกรณ์ในพื้นที่ของตนเอง ไม่ส่งข้อความภายนอก", permissions: member },
+  { id: "builtin_member", name: "Member", description: "จัดการพื้นที่ของตนเอง คอมเมนต์ต้องมีแพ็ก Pro และความยินยอมแยก", permissions: member },
   { id: "builtin_viewer", name: "Viewer", description: "ดูข้อมูลในพื้นที่ของตนเองเท่านั้น", permissions: [
     "dashboard.read", "posts.read", "pipeline.read", "taxonomy.read", "templates.read", "notifications.read", "summaries.read",
   ] as Permission[] },
-  { id: "builtin_operator", name: "Operator", description: "Member พร้อมจัดการกฎและคิวตอบ ยังไม่อนุญาตส่งคอมเมนต์", permissions: [
-    ...member, "rules.read", "rules.manage", "reply_queue.read", "reply_queue.manage",
+  { id: "builtin_operator", name: "Operator", description: "จัดการฟีด กฎและคิวตอบ โดยไม่ส่งคอมเมนต์", permissions: [
+    ...member.filter(key => !key.startsWith("comments.")), "reply_queue.read", "reply_queue.manage",
   ] as Permission[] },
 ] as const;
 
@@ -105,9 +110,46 @@ export const BUILTIN_ROLES = [
 // must be fully tenant-scoped and tested before this can become true.
 export const TENANT_FEATURES_READY = false;
 
-export function effectivePermissions(input: { isOwner: boolean; status: string; permissions: readonly string[] }): Permission[] {
+export type VerifiedSubscription = {
+  userId: string;
+  workspaceId: string;
+  planId: "trial" | "starter" | "pro";
+  status: string;
+  startsAt: Date;
+  endsAt: Date;
+  activationSource: "verified_payment" | "issued_trial";
+};
+
+type MemberAccessInput = {
+  status: string;
+  permissions: readonly string[];
+  userId?: string;
+  workspaceId?: string | null;
+  workspaceStatus?: string;
+  subscription?: VerifiedSubscription | null;
+  now?: Date;
+};
+
+/** Pure policy for a future DB-backed member data plane; never call this with client input. */
+export function memberPermissionsForVerifiedSubscription(input: MemberAccessInput): Permission[] {
+  if (input.status !== "active") return [];
+  const subscription = input.subscription;
+  const now = input.now ?? new Date();
+  if (!input.userId || !input.workspaceId || input.workspaceStatus !== "active" || !subscription
+    || subscription.status !== "active"
+    || subscription.userId !== input.userId || subscription.workspaceId !== input.workspaceId
+    || !Number.isFinite(subscription.startsAt.getTime()) || !Number.isFinite(subscription.endsAt.getTime())
+    || subscription.startsAt > now || subscription.endsAt <= now) return [];
+  if (subscription.planId === "trial" ? subscription.activationSource !== "issued_trial"
+    : subscription.activationSource !== "verified_payment") return [];
+  const allowed = planPermissionCeiling(subscription.planId);
+  const role = new Set(input.permissions);
+  return allowed.filter(key => role.has(key));
+}
+
+export function effectivePermissions(input: MemberAccessInput & { isOwner: boolean }): Permission[] {
   if (input.status !== "active") return [];
   if (input.isOwner) return PERMISSIONS.map(([key]) => key);
   if (!TENANT_FEATURES_READY) return [];
-  return input.permissions.filter(key => known.has(key)) as Permission[];
+  return memberPermissionsForVerifiedSubscription(input);
 }
