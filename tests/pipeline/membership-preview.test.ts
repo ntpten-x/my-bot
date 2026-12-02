@@ -7,6 +7,7 @@ vi.mock("../../src/lib/membership/catalog-store", () => ({ getPlanCatalog: mock.
 vi.mock("next/navigation", () => ({ redirect: mock.redirect }));
 vi.mock("../../src/app/account/account.module.css", () => ({ default: {} }));
 vi.mock("../../src/app/account/preview/preview.module.css", () => ({ default: {} }));
+vi.mock("../../src/components/layout/shell-chrome.module.css", () => ({ default: {} }));
 
 import MemberPreviewPage from "../../src/app/account/preview/page";
 import { DEFAULT_CATALOG } from "../../src/lib/membership/catalog";
@@ -28,11 +29,21 @@ it("requires a valid member session before loading preview pricing", async () =>
 
 it("shows only synthetic sample content and a locked state", async () => {
   const html = renderToStaticMarkup(await MemberPreviewPage({ searchParams: Promise.resolve({ feature: "feed" }) }));
-  expect(html).toContain("ข้อมูลตัวอย่าง ไม่มีข้อมูลบัญชีจริง");
+  expect(html).toContain("ข้อมูลทุกช่องเป็นข้อมูลสมมติ");
   expect(html).toContain("ตัวอย่าง: มองหาร้านทำป้าย");
-  expect(html).toContain("ยังล็อก");
+  expect(html).toContain("ฟีเจอร์จริงยังล็อกไว้");
   expect(html).toContain("ดูแพ็กเกจ");
   expect(html).not.toContain("/api/posts");
+});
+
+it("renders the owner-style overview with clearly synthetic status cards", async () => {
+  const html = renderToStaticMarkup(await MemberPreviewPage({ searchParams: Promise.resolve({}) }));
+  expect(html).toContain("ภาพรวมระบบ");
+  expect(html).toContain("สถานะรวม");
+  expect(html).toContain("บอทตามกฎ");
+  expect(html).toContain("บัญชี Facebook");
+  expect(html).toContain("ข้อมูลตัวอย่าง");
+  expect(html).not.toContain("/api/system/overview");
 });
 
 it("matches feed plans and reserves automatic comments for Pro", () => {

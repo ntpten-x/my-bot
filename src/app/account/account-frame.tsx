@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Bot } from "lucide-react";
 import styles from "./account.module.css";
 
-export function AccountFrame({ displayName, children, wide = false }: { displayName: string; children: React.ReactNode; wide?: boolean }) {
+export function AccountFrame({ displayName, children }: { displayName: string; children: React.ReactNode }) {
   const name = displayName.trim() || "สมาชิก";
   const initial = [...name][0]?.toLocaleUpperCase("th-TH") || "ส";
   return <div className={styles.shell}>
@@ -12,6 +12,6 @@ export function AccountFrame({ displayName, children, wide = false }: { displayN
         <div className={styles.topUser} aria-label={`บัญชี ${name}`}><span className={styles.topAvatar}>{initial}</span><span>{name}</span></div>
       </div>
     </header>
-    <main className={`${styles.content} ${wide ? styles.contentWide : ""}`}>{children}</main>
+    <main className={styles.content}>{children}</main>
   </div>;
 }

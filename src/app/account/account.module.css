@@ -33,7 +33,6 @@
 .topAvatar, .avatar { display: grid; place-items: center; flex: 0 0 auto; border: 1px solid #71c9ff55; border-radius: 50%; color: white; background: linear-gradient(145deg, #58b8ff, #2377c9); }
 .topAvatar { width: 34px; height: 34px; font-size: .9rem; }
 .content { position: relative; z-index: 1; width: min(100% - 2.5rem, 1120px); margin: 0 auto; padding: 2.2rem 0 4rem; }
-.contentWide { width: min(100% - 2.5rem, 1460px); }
 .titleRow { display: flex; align-items: center; gap: 1rem; margin-bottom: 1.45rem; }
 .titleIcon, .statIcon { display: grid; place-items: center; flex: 0 0 auto; border: 1px solid #497db54d; border-radius: 14px; color: var(--blue); background: linear-gradient(145deg, #19385e, #11243e); }
 .titleIcon { width: 52px; height: 52px; }
