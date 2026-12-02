@@ -56,6 +56,14 @@ it("allows auto comments only in Pro with a usable comment, template, and rule q
   expect(catalogSchema.safeParse({ ...DEFAULT_CATALOG, plans: pro }).success).toBe(false);
 });
 
+it("rejects a feed plan whose advertised feature has no usable quota", () => {
+  for (const key of ["sources", "keywords", "postsPerMonth", "historyDays"] as const) {
+    const plans = structuredClone(DEFAULT_CATALOG.plans);
+    plans[1].limits[key] = 0;
+    expect(catalogSchema.safeParse({ ...DEFAULT_CATALOG, plans }).success).toBe(false);
+  }
+});
+
 it("converts a saved older draft to feed-only Starter and comment-enabled Pro", () => {
   const older = { revision: 5, plans: DEFAULT_CATALOG.plans.map(plan => ({
     id: plan.id, name: plan.name, description: plan.description, priceSatang: plan.priceSatang, durationDays: plan.durationDays,

@@ -119,7 +119,7 @@ export function PlanEditor({ initialCatalog }: { initialCatalog: PlanCatalog }) 
                   const disabled = !isPro && proOnly;
                   return <label className={`${styles.limitField} ${disabled ? styles.limitDisabled : ""}`} key={key} htmlFor={`${plan.id}-${key}`}>
                     <Icon size={15} aria-hidden="true" /><span>{label}</span>
-                    <input id={`${plan.id}-${key}`} type="number" min={isPro && proOnly ? 1 : 0} max={max} step={1} disabled={disabled} value={plan.limits[key]} onChange={event => updatePlan(plan.id, current => ({ ...current, limits: { ...current.limits, [key]: Number(event.target.value) } }))} />
+                    <input id={`${plan.id}-${key}`} type="number" min={disabled ? 0 : 1} max={max} step={1} disabled={disabled} value={plan.limits[key]} onChange={event => updatePlan(plan.id, current => ({ ...current, limits: { ...current.limits, [key]: Number(event.target.value) } }))} />
                   </label>;
                 })}
               </div>

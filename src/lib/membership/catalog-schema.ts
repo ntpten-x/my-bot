@@ -42,6 +42,9 @@ export const catalogSchema = z.object({ ...catalogFields, plans: z.array(planSch
   }
   for (const plan of catalog.plans) {
     const pro = plan.id === "pro";
+    if (!plan.limits.sources || !plan.limits.keywords || !plan.limits.postsPerMonth || !plan.limits.historyDays) {
+      ctx.addIssue({ code: "custom", message: "แพ็กเกจดึงฟีดต้องมีโควตาการใช้งานอย่างน้อย 1", path: ["plans"] });
+    }
     if (plan.features.autoComments !== pro || (pro && (!plan.limits.commentsPerMonth || !plan.limits.templates || !plan.limits.rules)) ||
       (!pro && (plan.limits.commentsPerMonth || plan.limits.templates || plan.limits.rules))) {
       ctx.addIssue({ code: "custom", message: "แพ็กเริ่มต้นดึงฟีดอย่างเดียว และเฉพาะโปรใช้คอมเมนต์อัตโนมัติ", path: ["plans"] });

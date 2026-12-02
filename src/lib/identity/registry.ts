@@ -102,7 +102,9 @@ export async function listIdentityAdmin(ownerId: string, query = "", page = 1, f
   // makes every page load wait behind a Google login or role change.
   const [owners, state] = await Promise.all([
     prisma.owner.findMany({ take: 2, select: { id: true } }),
-    prisma.identityState.findUnique({ where: { id: "platform" } }),
+    prisma.identityState.findUnique({ where: { id: "platform" }, include: {
+      owner: { select: { legacyOwnerId: true, status: true } },
+    } }),
   ]);
   if (owners.length !== 1) throw new IdentityError("setup", "ต้องตั้งค่าบัญชีเจ้าของเดิมให้เรียบร้อยก่อน", 409);
   if (owners[0].id !== ownerId) throw new IdentityError("forbidden", "เฉพาะเจ้าของระบบเท่านั้น", 403);
@@ -112,10 +114,7 @@ export async function listIdentityAdmin(ownerId: string, query = "", page = 1, f
     return listIdentityAdmin(ownerId, query, page, filters);
   }
   if (state.ownerUserId) {
-    const bound = await prisma.appUser.findUnique({
-      where: { id: state.ownerUserId }, select: { legacyOwnerId: true, status: true },
-    });
-    if (!bound || bound.legacyOwnerId !== ownerId || bound.status !== "active") {
+    if (!state.owner || state.owner.legacyOwnerId !== ownerId || state.owner.status !== "active") {
       throw new IdentityError("forbidden", "การผูกบัญชีเจ้าของไม่ถูกต้อง", 403);
     }
   }
