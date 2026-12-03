@@ -1,13 +1,11 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { createHash, createHmac, pbkdf2Sync, randomBytes } from "node:crypto";
 
-function ident(value: string) {
+export function ident(value: string) {
   if (!/^[a-zA-Z_][a-zA-Z0-9_]{0,62}$/.test(value)) throw new Error("Invalid database identifier");
   return `"${value}"`;
 }
-export function runtimeRolePlan(schema: string, login: string, password: string) {
-  const group = `${login}_access`;
-  const s = ident(schema), l = ident(login), g = ident(group);
+export function scramVerifier(password: string) {
   if (!/^[A-Za-z0-9_-]{43,128}$/.test(password)) throw new Error("A generated runtime password is required");
   // PostgreSQL accepts a precomputed SCRAM verifier. Never put the plaintext
   // runtime password in CREATE ROLE text / statement logs / pg_stat_activity.
@@ -17,7 +15,12 @@ export function runtimeRolePlan(schema: string, login: string, password: string)
   const client = createHmac("sha256", salted).update("Client Key").digest();
   const stored = createHash("sha256").update(client).digest("base64");
   const server = createHmac("sha256", salted).update("Server Key").digest("base64");
-  const verifier = `SCRAM-SHA-256$${iterations}:${salt.toString("base64")}$${stored}:${server}`;
+  return `SCRAM-SHA-256$${iterations}:${salt.toString("base64")}$${stored}:${server}`;
+}
+export function runtimeRolePlan(schema: string, login: string, password: string) {
+  const group = `${login}_access`;
+  const s = ident(schema), l = ident(login), g = ident(group);
+  const verifier = scramVerifier(password);
   const tables = Prisma.dmmf.datamodel.models.map(model => model.name);
   const statements = [
     `CREATE ROLE ${g} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS`,

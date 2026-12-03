@@ -874,6 +874,9 @@ model AppUser {
   sessions      MemberSession[]
   googleChallenges GoogleLoginChallenge[]
   platformOwner IdentityState?
+  subscriptions MemberSubscription[]
+  checkoutIntents MemberCheckoutIntent[]
+  memberDevices MemberDevice[]
   @@index([status, createdAt])
 }
 
@@ -883,6 +886,14 @@ model PersonalWorkspace {
   owner       AppUser @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
   status      String @default("pending")
   createdAt   DateTime @default(now())
+  subscriptions MemberSubscription[]
+  checkoutIntents MemberCheckoutIntent[]
+  usageCounters MemberUsageCounter[]
+  memberSources MemberSource[]
+  memberPosts MemberPost[]
+  memberKeywords MemberKeyword[]
+  memberDevices MemberDevice[]
+  @@unique([id, ownerUserId])
 }
 
 model UserIdentity {
@@ -942,4 +953,199 @@ model MemberSession {
   createdAt   DateTime @default(now())
   @@index([userId])
   @@index([expiresAt])
+}
+
+// Billing authority remains inert until tenant isolation and a verified
+// payment adapter are ready. Catalog edits never change saved versions.
+model MembershipPlanVersion {
+  id              String   @id @default(cuid())
+  planId          String
+  catalogRevision Int
+  snapshotJson    Json
+  priceSatang     Int
+  currency        String   @default("THB")
+  durationDays    Int
+  createdAt       DateTime @default(now())
+  subscriptions   MemberSubscription[]
+  checkoutIntents MemberCheckoutIntent[]
+
+  @@unique([planId, catalogRevision])
+}
+
+model MemberSubscription {
+  id                String   @id @default(cuid())
+  userId            String
+  user              AppUser  @relation(fields: [userId], references: [id], onDelete: Restrict)
+  workspaceId       String
+  workspace         PersonalWorkspace @relation(fields: [workspaceId, userId], references: [id, ownerUserId], onDelete: Restrict)
+  planVersionId     String
+  planVersion       MembershipPlanVersion @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
+  status            String   @default("active")
+  activationSource  String
+  startsAt          DateTime
+  endsAt            DateTime
+  cancelAtPeriodEnd Boolean  @default(false)
+  revision          Int      @default(1)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  usageCounters     MemberUsageCounter[]
+
+  @@unique([id, workspaceId])
+  @@index([workspaceId, status, endsAt])
+  @@index([userId, status])
+}
+
+model MemberCheckoutIntent {
+  id                 String   @id @default(cuid())
+  userId             String
+  user               AppUser  @relation(fields: [userId], references: [id], onDelete: Restrict)
+  workspaceId        String
+  workspace          PersonalWorkspace @relation(fields: [workspaceId, userId], references: [id, ownerUserId], onDelete: Restrict)
+  planVersionId      String
+  planVersion        MembershipPlanVersion @relation(fields: [planVersionId], references: [id], onDelete: Restrict)
+  idempotencyKeyHash String
+  amountSatang       Int
+  currency           String   @default("THB")
+  provider           String
+  providerReference  String?
+  status             String   @default("pending")
+  expiresAt          DateTime
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  paymentEvents      MemberPaymentEvent[]
+  invoice            MemberInvoice?
+
+  @@unique([userId, idempotencyKeyHash])
+  @@unique([provider, providerReference])
+  @@index([workspaceId, status, expiresAt])
+}
+
+model MemberPaymentEvent {
+  id              String   @id @default(cuid())
+  intentId        String
+  intent          MemberCheckoutIntent @relation(fields: [intentId], references: [id], onDelete: Restrict)
+  provider        String
+  providerEventId String
+  eventType       String
+  payloadHash     String
+  verified        Boolean  @default(false)
+  amountSatang    Int
+  currency        String
+  receivedAt      DateTime @default(now())
+
+  @@unique([provider, providerEventId])
+  @@index([intentId, receivedAt])
+}
+
+model MemberInvoice {
+  id           String   @id @default(cuid())
+  intentId     String   @unique
+  intent       MemberCheckoutIntent @relation(fields: [intentId], references: [id], onDelete: Restrict)
+  status       String
+  amountSatang Int
+  currency     String
+  externalRef  String?
+  issuedAt     DateTime?
+  refundedAt   DateTime?
+  createdAt    DateTime @default(now())
+}
+
+model MemberUsageCounter {
+  id             String   @id @default(cuid())
+  subscriptionId String
+  workspaceId    String
+  subscription   MemberSubscription @relation(fields: [subscriptionId, workspaceId], references: [id, workspaceId], onDelete: Restrict)
+  workspace      PersonalWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  kind           String
+  limit          Int
+  used           Int      @default(0)
+  reserved       Int      @default(0)
+  updatedAt      DateTime @updatedAt
+  reservations   MemberUsageReservation[]
+
+  @@unique([subscriptionId, kind])
+  @@index([workspaceId, kind])
+}
+
+model MemberUsageReservation {
+  id                 String   @id @default(cuid())
+  counterId          String
+  counter            MemberUsageCounter @relation(fields: [counterId], references: [id], onDelete: Restrict)
+  idempotencyKeyHash String
+  quantity           Int
+  status             String   @default("reserved")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([counterId, idempotencyKeyHash])
+  @@index([status, createdAt])
+}
+
+// A separate member data plane keeps legacy owner keys and worker state out of
+// member queries. Every record is attached to exactly one personal workspace.
+model MemberSource {
+  id          String   @id @default(cuid())
+  workspaceId String
+  workspace   PersonalWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  type        String
+  name        String
+  url         String
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  posts       MemberPost[]
+
+  @@unique([id, workspaceId])
+  @@unique([workspaceId, url])
+  @@index([workspaceId, enabled])
+}
+
+model MemberPost {
+  id             String   @id @default(cuid())
+  workspaceId    String
+  workspace      PersonalWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  sourceId       String
+  source         MemberSource @relation(fields: [sourceId, workspaceId], references: [id, workspaceId], onDelete: Restrict)
+  externalUrl    String
+  contentHash    String
+  authorName     String   @default("")
+  text           String
+  normalizedText String
+  postedAt       DateTime?
+  intent         String   @default("unknown")
+  score          Int      @default(0)
+  isRead         Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([workspaceId, contentHash])
+  @@unique([sourceId, externalUrl])
+  @@index([workspaceId, createdAt])
+}
+
+model MemberKeyword {
+  id          String   @id @default(cuid())
+  workspaceId String
+  workspace   PersonalWorkspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  word        String
+  type        String
+  createdAt   DateTime @default(now())
+
+  @@unique([workspaceId, word, type])
+}
+
+model MemberDevice {
+  id          String   @id @default(cuid())
+  workspaceId String
+  workspace   PersonalWorkspace @relation(fields: [workspaceId, userId], references: [id, ownerUserId], onDelete: Restrict)
+  userId      String
+  user        AppUser @relation(fields: [userId], references: [id], onDelete: Restrict)
+  tokenHash   String   @unique
+  tokenHint   String   @default("")
+  name        String   @default("")
+  revokedAt   DateTime?
+  lastSeenAt  DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([workspaceId, revokedAt])
 }

@@ -185,12 +185,12 @@ describe.skipIf(!fixture.enabled)("Google identity foundation on disposable Post
       if (previous === undefined) delete process.env.AUTH_MODE; else process.env.AUTH_MODE = previous;
     }
   });
-  it("restores v3 identities/roles but never restores member sessions or activates tenant data", async () => {
+  it("restores v4 identities/roles but never restores member sessions or activates tenant data", async () => {
     const owner = await registerGoogleIdentity(ownerProfile, ownerEmail);
     const member = await registerGoogleIdentity(memberProfile, ownerEmail);
     await createMemberSession(member.user.id, member.user.authVersion);
     const snapshot = JSON.parse(JSON.stringify(await snapshotDatabase(prisma)));
-    expect(snapshot.version).toBe(3);
+    expect(snapshot.version).toBe(4);
     expect(snapshot.tables.UserIdentity).toHaveLength(2);
     expect(snapshot.tables.MemberSession).toBeUndefined();
     await restoreDatabase(prisma, snapshot);

@@ -1,6 +1,6 @@
 # ระบบชำระเงินสมาชิก: ขั้นเตรียมเชื่อมธนาคาร
 
-สถานะ ณ รอบนี้: **แสดงสรุปยอดได้ แต่ยังรับชำระหรือสมัครแพ็กเกจไม่ได้** ไม่มี API ธนาคารและยังไม่เปิดพื้นที่ธุรกิจแยกสมาชิก (`TENANT_FEATURES_READY=false`) ห้ามนำหน้าสรุปยอดหรือผลทดสอบมาสรุปว่าเปิดขายแล้ว
+สถานะ ณ รอบนี้: **แสดงสรุปยอดได้ แต่ยังรับชำระหรือสมัครแพ็กเกจไม่ได้** มีตาราง billing และตัวอ่านสิทธิ์/จองโควตาใน branch พัฒนาแล้ว แต่ยังไม่มี API ธนาคารหรือการเปิดพื้นที่ธุรกิจแยกสมาชิก (`TENANT_FEATURES_READY=false`) ดู [งานฐานข้อมูลสมาชิก](MEMBER-DATA-BILLING-FOUNDATION.th.md) ห้ามนำหน้าสรุปยอดหรือผลทดสอบมาสรุปว่าเปิดขายแล้ว
 
 ## เส้นทางที่มีแล้ว
 
@@ -14,9 +14,9 @@ Catalog ยังเป็น **ราคาเสนอฉบับร่าง
 ## งานเชื่อมธนาคารเมื่อได้ API
 
 - ยืนยันวิธีรับเงินของธนาคาร (เช่น QR/redirect/โอนยืนยัน), sandbox, เงื่อนไขสถานะ, callback/webhook, signature, refund และ idempotency จากเอกสารจริงก่อนเขียน adapter; เก็บ credentials ใน Secret Store ฝั่ง Server เท่านั้น
-- สร้าง `CheckoutIntent`/`PaymentEvent`/`Subscription` และ immutable plan-price snapshot ตามแบบใน [แผนแพ็กเกจ](MEMBERSHIP-PLANS.th.md) พร้อม migration, RLS, backup/restore และ audit; client เลือกเพียง plan id, Server คำนวณยอดใหม่ทุกครั้ง
+- เชื่อมตาราง `MemberCheckoutIntent`/`MemberPaymentEvent`/`MemberSubscription` ที่เตรียมไว้กับ provider จริง พร้อม audit และ API ที่ client เลือกเพียง plan id โดย Server คำนวณยอดใหม่ทุกครั้ง; migration และ RLS รันบนฐานจริงแล้ว แต่ยังไม่เปิด API รับเงิน
 - ยืนยันผลชำระจากธนาคารที่ตรวจลายเซ็นหรือ query สถานะฝั่ง Server เท่านั้น ตรวจ amount/currency/order/member ให้ตรง และบันทึก provider event id แบบ unique เพื่อรับ callback ซ้ำหรือสลับลำดับได้; หน้า redirect สำเร็จไม่เปิดสิทธิ์
 - เปิด subscription เฉพาะเมื่อธุรกรรมได้รับการยืนยันและ tenant isolation, Role ∩ Plan, quota enforcement ผ่านครบทั้ง API/worker/extension; การซื้อโปรไม่สั่ง Start คอมเมนต์และไม่แทน consent รายกฎ
 - กำหนด VAT, ใบเสร็จ, การยกเลิก, คืนเงิน, การหมดอายุ, การต่ออายุและความยินยอมก่อนเปิดรับเงินจริง; ทดสอบ sandbox และสองบัญชีแยกข้อมูล ก่อน rollout
 
-ห้ามรัน migration กับ Supabase ที่ใช้งานจริงหรือทดสอบชำระจริงโดยไม่มีคำสั่งเจ้าของแยกต่างหาก
+Migration สองชุดของฐานสมาชิกได้รับอนุมัติและรันแล้ว การทดสอบชำระจริงและการเปิดขายยังต้องมีคำสั่งเจ้าของแยกต่างหาก
