@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { PrismaClient } from "@prisma/client";
 
 const fixture = vi.hoisted(() => {
   const { createRequire } = process.getBuiltinModule("node:module");
@@ -11,12 +13,24 @@ import { prisma } from "../../src/lib/prisma";
 import { DEFAULT_CATALOG } from "../../src/lib/membership/catalog";
 import { BillingStateError, readMemberEntitlement, reserveMemberUsage, savePlanVersion, settleMemberUsage } from "../../src/lib/membership/billing-authority";
 import { restoreDatabase, snapshotDatabase } from "../../src/lib/backup-format";
+import { provisionMemberRuntimeRole, withMemberWorkspace } from "../../src/lib/security/member-runtime-role";
+
+let memberLogin = "";
 
 beforeAll(() => {
   if (!fixture.enabled) return;
   execFileSync(process.execPath, [path.resolve("node_modules/prisma/build/index.js"), "migrate", "deploy"], { stdio: "pipe" });
 }, 180_000);
-afterAll(async () => { if (fixture.enabled) { await fixture.drop(prisma, fixture.schema); await prisma.$disconnect(); vi.unstubAllEnvs(); } });
+afterAll(async () => {
+  if (!fixture.enabled) return;
+  await fixture.drop(prisma, fixture.schema);
+  if (memberLogin) {
+    await prisma.$executeRawUnsafe(`DROP ROLE IF EXISTS "${memberLogin}"`);
+    await prisma.$executeRawUnsafe(`DROP ROLE IF EXISTS "${memberLogin}_access"`);
+  }
+  await prisma.$disconnect();
+  vi.unstubAllEnvs();
+});
 
 describe.skipIf(!fixture.enabled)("member billing authority on a disposable schema", () => {
   it("enforces workspace binding, immutable price, active period and RLS", async () => {
@@ -106,6 +120,46 @@ describe.skipIf(!fixture.enabled)("member billing authority on a disposable sche
     expect(enabled).toHaveLength(4);
     expect(enabled.every(row => row.relrowsecurity)).toBe(true);
     expect(await prisma.memberPost.count({ where: { workspaceId: "workspace-member-b" } })).toBe(0);
+  });
+
+  it("uses a distinct database login to enforce member workspace RLS", async () => {
+    memberLogin = `mybot_member_${randomBytes(4).toString("hex")}`;
+    const password = randomBytes(32).toString("base64url");
+    await provisionMemberRuntimeRole(prisma, fixture.schema, memberLogin, password);
+    await expect(provisionMemberRuntimeRole(prisma, fixture.schema, memberLogin, password))
+      .rejects.toThrow(/already exists/);
+    const url = new URL(process.env.TEST_DATABASE_URL!);
+    url.username = memberLogin;
+    url.password = password;
+    url.searchParams.set("schema", fixture.schema);
+    const memberDb = new PrismaClient({ datasourceUrl: url.toString() });
+    try {
+      await expect(withMemberWorkspace(prisma, "workspace-member-a", tx => tx.memberSource.findMany()))
+        .rejects.toThrow(/dedicated member database login/);
+      await prisma.memberSource.create({ data: { id: "source-b", workspaceId: "workspace-member-b",
+        type: "facebook_group", name: "Synthetic B", url: "https://example.invalid/group-b" } });
+      expect(await memberDb.memberSource.findMany()).toEqual([]);
+      const a = await withMemberWorkspace(memberDb, "workspace-member-a", tx => tx.memberSource.findMany());
+      const b = await withMemberWorkspace(memberDb, "workspace-member-b", tx => tx.memberSource.findMany());
+      expect(a.map(row => row.id)).toEqual(["source-a"]);
+      expect(b.map(row => row.id)).toEqual(["source-b"]);
+      await prisma.personalWorkspace.update({ where: { id: "workspace-member-a" }, data: { status: "pending" } });
+      expect(await withMemberWorkspace(memberDb, "workspace-member-a", tx => tx.memberSource.findMany())).toEqual([]);
+      await expect(withMemberWorkspace(memberDb, "workspace-member-a", tx => tx.memberKeyword.create({ data: {
+        workspaceId: "workspace-member-a", word: "blocked", type: "watch",
+      } }))).rejects.toThrow();
+      await prisma.personalWorkspace.update({ where: { id: "workspace-member-a" }, data: { status: "active" } });
+      await withMemberWorkspace(memberDb, "workspace-member-a", tx => tx.memberKeyword.create({ data: {
+        workspaceId: "workspace-member-a", word: "allowed", type: "watch",
+      } }));
+      await expect(withMemberWorkspace(memberDb, "workspace-member-a", tx => tx.memberSource.create({ data: {
+        workspaceId: "workspace-member-b", type: "rss", name: "Forbidden",
+        url: "https://example.invalid/forbidden",
+      } }))).rejects.toThrow();
+      await expect(memberDb.$queryRaw`SELECT 1 FROM "Post" LIMIT 1`).rejects.toThrow();
+      await expect(memberDb.memberDevice.findMany()).rejects.toThrow();
+      await expect(memberDb.memberSubscription.findMany()).rejects.toThrow();
+    } finally { await memberDb.$disconnect(); }
   });
 
   it("serializes concurrent quota reservations and settles each key once", async () => {

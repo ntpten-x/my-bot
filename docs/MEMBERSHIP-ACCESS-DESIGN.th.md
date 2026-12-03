@@ -50,6 +50,6 @@ Role `Member` เริ่มต้นมีสิทธิ์ที่แพ็
 4. ในหน้าผู้ใช้ แสดงแพ็กเกจปัจจุบัน, สิทธิ์ที่ใช้ได้จริง, โควตาใช้ไป/เหลือ, วันหมดรอบ และเหตุผลที่ฟีเจอร์ถูกปิด แยก “แพ็กเกจไม่รวม” จาก “Role ไม่อนุญาต” และ “โควตาหมด” ให้ชัด
 5. ทดสอบ sandbox payment, downgrade/expiry, role revocation, device token เก่า, สองบัญชี และข้อผิดพลาดเครือข่ายก่อนเปิดรับเงินจริง
 
-**ขอบเขตที่ลงโค้ดแล้ว:** policy สำหรับ preview และฟังก์ชันตรวจ subscription ที่ต้องผูก user/workspace ตรงกัน, account/workspace active, activation source ถูกต้อง, ไม่หมดรอบ และตัดกับ Role/เพดานแพ็ก พร้อม test ของ Trial/Starter/Pro แต่ยังไม่มี Subscription authority จากฐานจริง, checkout, quota ledger หรือการเปิดสิทธิ์ MemberSession ใน business APIs `TENANT_FEATURES_READY` ยังเป็น `false` เสมอ
+**ขอบเขตที่ลงโค้ดแล้ว:** policy สำหรับ preview, ตาราง subscription/payment/usage, ตัวอ่าน entitlement จากฐาน และการจองโควตาแบบ atomic พร้อม DB tests ส่วน role ฐานข้อมูลสมาชิกที่จำกัด workspace ยังอยู่ในขั้นเตรียมและไม่ได้ provision บนฐานจริง รายละเอียดใน [ฐานข้อมูลสมาชิกและการคิดโควตา](MEMBER-DATA-BILLING-FOUNDATION.th.md) ยังไม่มี provider checkout/webhook หรือการเปิดสิทธิ์ MemberSession ใน business APIs `TENANT_FEATURES_READY` ยังเป็น `false` เสมอ
 
 หน้า `/account/home` เป็นหน้าหลักสำหรับสมาชิกที่ยังไม่มีแพ็กเกจ: ใช้หน้าตาแอปปกติ แสดงสถานะบัญชีจริง และแสดงส่วนฟีเจอร์ที่ยังล็อกโดยไม่มีข้อมูลสมมติ modal แพ็กเกจเปิดหลังล็อกอินและเมื่อกดเมนูหรือปุ่มใช้งานฟีเจอร์ที่ล็อก แต่ไม่มีการอ่าน/แก้ไขข้อมูลธุรกิจหรือปลดล็อกตาม plan การสมัครและปลดล็อกจริงต้องผ่านเงื่อนไขทุกชั้นข้างต้นก่อน

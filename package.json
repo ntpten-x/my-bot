@@ -54,6 +54,7 @@
     "security:smoke": "node scripts/security-smoke-local.mjs",
     "security:prepare": "tsx scripts/security-prepare.mts",
     "security:runtime-role": "tsx scripts/security-runtime-role.mts",
+    "security:member-role": "tsx scripts/security-member-role.mts",
     "security:backup-test": "tsx scripts/security-backup-test.mts",
     "security:restore-lab": "tsx scripts/security-restore-lab.mts",
     "security:ready": "tsx scripts/security-ready.mts",
