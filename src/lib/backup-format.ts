@@ -5,8 +5,10 @@ import { validatePermissions } from "./identity/permissions";
 
 /** All tables, including transient state (Lease is exported but never replayed). */
 export const IDENTITY_BACKUP_TABLES = ["AccessRole", "AppUser", "UserIdentity", "PersonalWorkspace", "RolePermission", "IdentityState"] as const;
+export const BILLING_BACKUP_TABLES = ["MembershipPlanVersion", "MemberSubscription", "MemberCheckoutIntent", "MemberPaymentEvent", "MemberInvoice", "MemberUsageCounter", "MemberUsageReservation"] as const;
+export const MEMBER_DATA_BACKUP_TABLES = ["MemberSource", "MemberPost", "MemberKeyword", "MemberDevice"] as const;
 export const BACKUP_TABLES = [
-  "Owner", ...IDENTITY_BACKUP_TABLES, "Session", "Product", "Source", "Category", "Post", "AiJob", "OcrCache", "Feedback", "PreferenceWeight",
+  "Owner", ...IDENTITY_BACKUP_TABLES, ...BILLING_BACKUP_TABLES, ...MEMBER_DATA_BACKUP_TABLES, "Session", "Product", "Source", "Category", "Post", "AiJob", "OcrCache", "Feedback", "PreferenceWeight",
   "Summary", "Keyword", "Note", "Notification", "Setting", "AiCache", "FetchTask", "ParseSample", "FetchLog",
   "ReplyTemplate", "AutomationRule", "RuleHit", "ReplyQueueItem", "FbAccount", "ExtensionHeartbeat", "PostTombstone",
   "LabelCorrection", "AiProvider", "ExtensionPairingCode", "ExtensionDevice", "LoginGuard", "ScrapeRun", "Lease", "SentKey",
@@ -23,7 +25,7 @@ const checksum = (rows: Row[]) => createHash("sha256").update(JSON.stringify(row
 
 export function makeBackup(tables: Tables) {
   return {
-    format: "mybot-backup", version: 3, createdAt: new Date().toISOString(), tables,
+    format: "mybot-backup", version: 4, createdAt: new Date().toISOString(), tables,
     manifest: Object.fromEntries(BACKUP_TABLES.map(name => [name, { count: tables[name]?.length, sha256: checksum(tables[name] ?? []) }])),
   };
 }
@@ -32,22 +34,25 @@ export function makeBackup(tables: Tables) {
 export function validateBackup(input: unknown, allowLegacy = false): Tables {
   if (!input || typeof input !== "object") throw new Error("Invalid backup");
   const data = input as ReturnType<typeof makeBackup>;
-  if (data.format !== "mybot-backup" || ![1, 2, 3].includes(data.version) || !data.tables || typeof data.tables !== "object") throw new Error("Unsupported backup format");
+  if (data.format !== "mybot-backup" || ![1, 2, 3, 4].includes(data.version) || !data.tables || typeof data.tables !== "object") throw new Error("Unsupported backup format");
   if (data.version === 1 && !allowLegacy) throw new Error("Legacy backup: use --allow-legacy after reviewing missing tables");
-  const legacyAutoTables = allowLegacy && BACKUP_TABLES.filter(name => name.startsWith("AutoComment"))
+  const legacyAutoTables = allowLegacy && data.version < 3 && BACKUP_TABLES.filter(name => name.startsWith("AutoComment"))
     .every(name => data.tables[name] === undefined && data.manifest?.[name] === undefined);
   const legacyIdentity = allowLegacy && data.version < 3 && IDENTITY_BACKUP_TABLES
+    .every(name => data.tables[name] === undefined && data.manifest?.[name] === undefined);
+  const preMember = data.version < 4 && [...BILLING_BACKUP_TABLES, ...MEMBER_DATA_BACKUP_TABLES]
     .every(name => data.tables[name] === undefined && data.manifest?.[name] === undefined);
   const tables: Tables = {};
   for (const name of Object.keys(data.tables)) if (!models.has(name)) throw new Error("Backup contains an unknown table");
   for (const name of BACKUP_TABLES) {
     const rows = data.tables[name];
-    const legacyEvaluation = allowLegacy && ["AutoCommentEvaluation", "IngestReceipt"].includes(name) && rows === undefined && data.manifest?.[name] === undefined;
+    const legacyEvaluation = allowLegacy && data.version < 3 && ["AutoCommentEvaluation", "IngestReceipt"].includes(name) && rows === undefined && data.manifest?.[name] === undefined;
     const legacyAutoTable = legacyAutoTables && name.startsWith("AutoComment") && rows === undefined;
     const legacyIdentityTable = legacyIdentity && (IDENTITY_BACKUP_TABLES as readonly string[]).includes(name);
-    if (!Array.isArray(rows) && !(data.version === 1 && allowLegacy && rows === undefined) && !legacyAutoTable && !legacyEvaluation && !legacyIdentityTable) throw new Error(`Missing backup table: ${name}`);
+    const preMemberTable = preMember && ([...BILLING_BACKUP_TABLES, ...MEMBER_DATA_BACKUP_TABLES] as readonly string[]).includes(name);
+    if (!Array.isArray(rows) && !(data.version === 1 && allowLegacy && rows === undefined) && !legacyAutoTable && !legacyEvaluation && !legacyIdentityTable && !preMemberTable) throw new Error(`Missing backup table: ${name}`);
     tables[name] = rows ?? [];
-    if (data.version >= 2 && !legacyAutoTable && !legacyEvaluation && !legacyIdentityTable) {
+    if (data.version >= 2 && !legacyAutoTable && !legacyEvaluation && !legacyIdentityTable && !preMemberTable) {
       const entry = data.manifest?.[name];
       if (!entry || entry.count !== rows.length || entry.sha256 !== checksum(rows)) throw new Error(`Backup integrity check failed: ${name}`);
     }
@@ -90,6 +95,29 @@ export function validateBackup(input: unknown, allowLegacy = false): Tables {
   }
   if (state?.ownerUserId && !users.get(state.ownerUserId)?.legacyOwnerId) throw new Error("Invalid pinned owner binding");
   for (const workspace of tables.PersonalWorkspace) if (!users.has(workspace.ownerUserId)) throw new Error("Unknown workspace owner");
+  const workspaces = new Map(tables.PersonalWorkspace.map(row => [row.id, row]));
+  const planVersions = new Set(tables.MembershipPlanVersion.map(row => row.id));
+  const subscriptions = new Map(tables.MemberSubscription.map(row => [row.id, row]));
+  const intents = new Map(tables.MemberCheckoutIntent.map(row => [row.id, row]));
+  const counters = new Map(tables.MemberUsageCounter.map(row => [row.id, row]));
+  for (const row of [...tables.MemberSubscription, ...tables.MemberCheckoutIntent]) {
+    if (workspaces.get(row.workspaceId)?.ownerUserId !== row.userId || !planVersions.has(row.planVersionId)) throw new Error("Invalid billing owner or plan binding");
+  }
+  for (const row of tables.MemberPaymentEvent) if (!intents.has(row.intentId)) throw new Error("Unknown payment intent");
+  for (const row of tables.MemberInvoice) if (!intents.has(row.intentId)) throw new Error("Unknown invoice intent");
+  for (const row of tables.MemberUsageCounter) {
+    if (subscriptions.get(row.subscriptionId)?.workspaceId !== row.workspaceId || !workspaces.has(row.workspaceId)) throw new Error("Invalid usage workspace binding");
+  }
+  for (const row of tables.MemberUsageReservation) if (!counters.has(row.counterId)) throw new Error("Unknown usage counter");
+  const memberSources = new Map(tables.MemberSource.map(row => [row.id, row]));
+  for (const row of tables.MemberSource) if (!workspaces.has(row.workspaceId)) throw new Error("Unknown member source workspace");
+  for (const row of tables.MemberPost) {
+    if (!workspaces.has(row.workspaceId) || memberSources.get(row.sourceId)?.workspaceId !== row.workspaceId) throw new Error("Invalid member post source binding");
+  }
+  for (const row of tables.MemberKeyword) if (!workspaces.has(row.workspaceId)) throw new Error("Unknown member keyword workspace");
+  for (const row of tables.MemberDevice) {
+    if (workspaces.get(row.workspaceId)?.ownerUserId !== row.userId) throw new Error("Invalid member device owner binding");
+  }
   const subjects = new Set<string>();
   for (const identity of tables.UserIdentity) {
     if (!users.has(identity.userId) || identity.provider !== "google" || !/^[A-Za-z0-9_-]{1,255}$/.test(String(identity.subject))) throw new Error("Invalid Google identity binding");
@@ -146,6 +174,11 @@ export async function restoreDatabase(db: PrismaClient, input: unknown, allowLeg
         if (name === "Owner") { copy.authVersion = Number(copy.authVersion || 1) + 1; copy.mfaPendingSecret = null; copy.mfaPendingExpiresAt = null; }
         if (name === "AppUser") { copy.authVersion = Number(copy.authVersion || 1) + 1; if (!copy.legacyOwnerId) copy.status = "pending"; }
         if (name === "PersonalWorkspace") copy.status = "pending";
+        if (name === "MemberSubscription") { copy.status = "paused"; copy.revision = Number(copy.revision || 1) + 1; }
+        if (name === "MemberCheckoutIntent" && copy.status === "pending") copy.status = "expired";
+        if (name === "MemberUsageCounter") copy.reserved = 0;
+        if (name === "MemberUsageReservation" && copy.status === "reserved") copy.status = "released";
+        if (name === "MemberDevice") copy.revokedAt = new Date();
         if (name === "ExtensionDevice") copy.revokedAt = new Date();
         if (name === "Post") delete copy.sortAt; // generated by Postgres
         if (name === "Post" && ["pending_new", "pending_edit"].includes(String(copy.processingState))) {

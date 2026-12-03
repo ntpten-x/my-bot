@@ -24,7 +24,7 @@ const planFields = {
   priceSatang: z.number().int().min(0).max(2_000_000),
   durationDays: z.number().int().min(1).max(365),
 };
-const planSchema = z.object({
+export const planSchema = z.object({
   ...planFields,
   limits: limitsSchema,
   features: featuresSchema,
