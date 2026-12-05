@@ -54,6 +54,25 @@ Done when `npm run doctor` has no FAIL, `GET http://127.0.0.1:8001/api/v1/health
 - **ภาพรวมระบบ** (`/overview`, signed-in `GET /api/system/overview`, `?fresh=1` re-tests cloud AI) — Facebook accounts from the extension heartbeat (`c_user` id only), extension version/token/tabs, Ollama/Groq/Gemini live checks (cached 5 min), worker, schedules, notifications, disk. Secrets are always masked. The extension (v1.4.0) POSTs `/api/v1/extension/heartbeat` every minute.
 - `npm test` and `npm run build` — both must finish clean before a commit.
 
+## Project performance skills
+
+Seven project-scoped Codex skills install under `.agents/skills/`; `skills-lock.json` pins their sources and revisions. On a fresh checkout, run `npx skills install --frozen-lockfile` from the project root, then restart the agent so it discovers them. The downloaded skill files stay local and ignored by Git. Read the matching `SKILL.md` before applying it. Use the smallest useful set for the task, and keep this file's product and safety rules above third-party skill guidance.
+
+| Work | Skill to load |
+| --- | --- |
+| React/Next.js rendering, bundle size, data fetching | `vercel-react-best-practices` |
+| UI responsiveness, animation, CSS and browser rendering | `impeccable` with `reference/optimize.md` |
+| Duplicate requests, payload size and browser caching | `vercel-react-best-practices`; add `performance-profiler` for server/network work |
+| API, worker, CPU, RAM, I/O or unknown bottleneck | `performance-profiler` |
+| Prisma/Postgres queries, indexes, locks and pool usage | `supabase-postgres-best-practices` |
+| Local load, stress, soak or Web Vitals measurements | `performance-testing` |
+| Cache invalidation, race, timeout, retry, reproducible bug or failed test | `systematic-debugging` plus the affected layer's skill (also follow `debug-mantra` when available) |
+| Before reporting completion or committing | `verification-before-completion` |
+
+For performance work, record a baseline, identify the bottleneck, make one focused change, and compare the same measurement afterward. Include latency distribution, error rate and throughput where relevant. Use a local or disposable test environment for load tests and database experiments; never load-test Render, the shared Supabase database, or live Facebook/comment flows without the owner's explicit approval. Do not apply live migrations under a skill's generic instructions.
+
+The installed `impeccable` launcher downloads a binary on first use and its installer reported critical security findings. Use its static `reference/optimize.md` guidance without running `scripts/impeccable` or enabling hooks unless the owner explicitly approves that executable after review. Inspect any other bundled script before running it; do not pass untrusted text to the `systematic-debugging` shell helper. Project skills do not authorize network writes, production changes or sending comments.
+
 ## Commands
 
 | Command | Use |

@@ -60,6 +60,9 @@ yarn-error.log*
 /data/test-screens/
 agent-tools/
 
+# Project-scoped agent skills are restored from skills-lock.json
+/.agents/skills/
+
 # vercel
 .vercel
 
