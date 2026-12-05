@@ -36,8 +36,10 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   }
   try {
     const posts = source.type === "rss" ? await fetchRssPosts(source.url) : await fetchWebBoardPosts(source.url);
-    const result = await ingestPosts({ sourceUrl: source.url, posts, actor: "worker" });
-    return json({ queued: false, message: `ดึงแล้ว ใหม่ ${result.inserted} ซ้ำ ${result.duplicates}`, result });
+    const result = await ingestPosts({ sourceUrl: source.url, posts, actor: "worker" }, { deferFinalize: true });
+    const publicResult = { ...result } as Record<string, unknown>;
+    delete publicResult._finalize;
+    return json({ queued: false, message: `ดึงแล้ว ใหม่ ${result.inserted} ซ้ำ ${result.duplicates}`, result: publicResult });
   } catch (err) {
     const message = fetchErrorReason(err, source.type === "rss" ? "RSS" : "เว็บบอร์ด");
     await prisma.source.update({ where: { id }, data: { lastError: message.slice(0, 500), lastFetchedAt: new Date() } });

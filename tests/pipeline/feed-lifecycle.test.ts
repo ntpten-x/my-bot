@@ -65,6 +65,36 @@ it("closes the live stream while hidden and reconnects when visible", async () =
   expect(mocks.open).toHaveBeenCalledTimes(2);
 });
 
+it("releases notification audio contexts after playback and when autoplay is suspended", async () => {
+  let stream: { onmessage?: (event: { data: string }) => void } | undefined;
+  let state: "running" | "suspended" = "running";
+  let created = 0;
+  let closed = 0;
+  let oscillators = 0;
+  vi.stubGlobal("EventSource", class { constructor() { stream = this; } close() {} });
+  class AudioContextStub {
+    state = state;
+    currentTime = 0;
+    destination = {};
+    constructor() { created++; }
+    createOscillator() {
+      oscillators++;
+      return { frequency: { value: 0 }, connect() {}, start() {}, stop() { this.onended?.(); }, onended: undefined as (() => void) | undefined };
+    }
+    createGain() { return { connect() {}, gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} } }; }
+    close() { closed++; return Promise.resolve(); }
+  }
+  Object.defineProperty(window, "AudioContext", { configurable: true, value: AudioContextStub });
+  mocks.request.mockResolvedValue({ settings: { notifySound: true } });
+  await act(async () => root.render(React.createElement(LiveUpdatesProvider, null, "content")));
+  const event = { data: JSON.stringify({ type: "posts", posts: [{ text: "Synthetic lead", isAd: false, forbiddenHit: false, duplicateOfId: null }] }) };
+  await act(async () => { for (let index = 0; index < 20; index++) stream?.onmessage?.(event); });
+  expect({ created, closed, oscillators }).toEqual({ created: 20, closed: 20, oscillators: 20 });
+  state = "suspended";
+  await act(async () => stream?.onmessage?.(event));
+  expect({ created, closed, oscillators }).toEqual({ created: 21, closed: 21, oscillators: 20 });
+});
+
 it("aborts obsolete feed requests on filter change and aborts the last request on unmount", async () => {
   const signals: AbortSignal[] = [];
   const finish: (() => void)[] = [];

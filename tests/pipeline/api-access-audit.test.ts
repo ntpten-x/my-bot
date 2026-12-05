@@ -8,7 +8,7 @@ vi.mock("../../src/lib/prisma", () => {
 vi.mock("../../src/lib/extension-heartbeat", async importOriginal => ({ ...await importOriginal<object>(), noteBadExtensionToken: async () => undefined }));
 const modules = import.meta.glob("../../src/app/api/**/route.ts");
 const publicRoutes = new Set(["auth/status", "auth/login", "auth/setup", "auth/reset-password", "auth/logout",
-  "auth/google", "auth/google/status", "auth/callback/google", "health", "v1/health", "v1/extension/pair"]);
+  "auth/google", "auth/google/status", "auth/callback/google", "health", "health/live", "health/ready", "v1/health", "v1/extension/pair"]);
 const network = vi.fn(() => { throw Error("Outbound network forbidden in access audit"); });
 beforeAll(() => { vi.stubGlobal("fetch", network); vi.stubEnv("GOOGLE_LOGIN_ENABLED", "0"); });
 afterAll(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });

@@ -159,7 +159,11 @@ async function finalizeIngest(core: IngestCoreResult, assertActive: () => Promis
 export async function processPendingIngest(limit = 40, assertActive: () => Promise<void> = async () => undefined, deadlineMs = Date.now() + 5000) {
   if (process.env.MYBOT_PROCESS !== "worker") return 0;
   await assertActive();
-  const candidates = await prisma.post.findMany({ where: pendingPostWork(), orderBy: [{ processingRetryAt: "asc" }, { id: "asc" }], take: Math.min(40, Math.max(1, limit)), select: { id: true, textRevision: true } });
+  const candidates = await prisma.post.findMany({ where: pendingPostWork(), orderBy: [{ processingRetryAt: "asc" }, { id: "asc" }], take: Math.min(40, Math.max(1, limit)), select: { id: true, textRevision: true, processingQueuedAt: true } });
+  const selectedAt = Date.now();
+  for (const row of candidates) {
+    recordTiming("ingest_queue_wait", Math.max(0, selectedAt - row.processingQueuedAt.getTime()));
+  }
   return runPostProcessing(candidates, async (rows, guard) => {
     const completed: string[] = [];
     for (const sourceId of new Set(rows.map(row => row.sourceId))) {

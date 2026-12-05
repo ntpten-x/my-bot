@@ -1,9 +1,9 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ sources:vi.fn(), posts:vi.fn(), updatePosts:vi.fn(), update:vi.fn(), run:vi.fn(), log:vi.fn(), find:vi.fn() }));
+const mocks = vi.hoisted(() => ({ sources:vi.fn(), posts:vi.fn(), hints:vi.fn(), updatePosts:vi.fn(), update:vi.fn(), run:vi.fn(), log:vi.fn(), find:vi.fn() }));
 vi.mock("../../src/lib/prisma", () => ({ prisma: {
   source:{findMany:mocks.sources,update:mocks.update}, post:{findMany:mocks.posts,updateMany:mocks.updatePosts},
-  scrapeRun:{create:mocks.run}, fetchLog:{create:mocks.log},
+  scrapeRun:{create:mocks.run}, fetchLog:{create:mocks.log}, $queryRaw:mocks.hints,
 } }));
 vi.mock("../../src/lib/settings", () => ({ getSettings:async () => ({maxPostAgeHours:24,maxGroupsPerCycle:20,jitterMinutes:2}) }));
 vi.mock("../../src/lib/sources", () => ({findSourceByUrl:mocks.find}));
@@ -11,7 +11,7 @@ import { buildExtensionConfig, recordScrapeRun, summarizeReaderRuns } from "../.
 
 const now = new Date("2026-11-07T12:00:00Z");
 const source = {id:"s",url:"https://www.facebook.com/groups/12345",type:"facebook_group",priority:"normal",intervalMinutes:10,currentIntervalMinutes:10};
-beforeEach(() => { vi.clearAllMocks(); mocks.find.mockResolvedValue(source); mocks.posts.mockResolvedValue([]); });
+beforeEach(() => { vi.clearAllMocks(); mocks.find.mockResolvedValue(source); mocks.posts.mockResolvedValue([]); mocks.hints.mockResolvedValue([]); });
 
 it.each(["cap","limit","screens","yield"])("schedules %s continuation in 30 seconds without jitter", async stoppedBy => {
   const result = await recordScrapeRun({sourceUrl:source.url,ok:true,postsFound:200,newPosts:0,scrolls:20,stoppedBy,coverage:{newCount:200}},now,()=>1);
@@ -32,22 +32,15 @@ it("backs off a repeatedly stalled source that observed nothing new", async () =
   expect(mocks.log.mock.calls[0][0].data.message).toContain("ถอยไปรอบปกติ");
 });
 
-it("keeps hints for sources beyond the first cycle and bounds concurrent hint queries", async () => {
+it("keeps hints for sources beyond the first cycle with one bounded query", async () => {
   mocks.sources.mockResolvedValue(Array.from({length:25},(_,i)=>({...source,id:String(i),name:String(i),nextRunAt:null,lastRunFound:200,lastRunStop:i===0?"cap":"exhausted"})));
-  let inFlight=0,maxInFlight=0;
-  mocks.posts.mockImplementation(async (query:{where:{sourceId?:string};take?:number}) => {
-    if (typeof query.where.sourceId !== "string") return [];
-    inFlight++; maxInFlight=Math.max(maxInFlight,inFlight);
-    await Promise.resolve();
-    inFlight--;
-    expect(query.take).toBe(300);
-    return [{sourceId:query.where.sourceId,externalUrl:`https://www.facebook.com/groups/12345/posts/${1000+Number(query.where.sourceId)}`,postedAt:now,createdAt:now,text:"synthetic"}];
-  });
+  mocks.hints.mockResolvedValue(Array.from({length:25},(_,i)=>({sourceId:String(i),externalUrl:`https://www.facebook.com/groups/12345/posts/${1000+i}`,postedAt:now,createdAt:now,text:"synthetic"})));
   const config = await buildExtensionConfig(now);
   expect(config.groups[24].knownKeys).toHaveLength(1);
   expect(config.groups.find(g=>g.id==="0")!.needsCoverage).toBe(true);
   expect(config.groups.find(g=>g.id==="24")!.needsCoverage).toBe(false);
-  expect(maxInFlight).toBeLessThanOrEqual(4);
+  expect(mocks.hints).toHaveBeenCalledOnce();
+  expect(mocks.posts).toHaveBeenCalledOnce(); // bounded refetch pool
 });
 
 it("reports capture rate and incomplete slices from persisted runs", () => {
@@ -58,7 +51,8 @@ it("reports capture rate and incomplete slices from persisted runs", () => {
 it("does not spend full-text retry attempts just by polling configuration", async () => {
   mocks.sources.mockResolvedValue([{...source,nextRunAt:null,lastRunStop:"exhausted",lastRunFound:5}]);
   const externalUrl=`${source.url}/posts/1000`;
-  mocks.posts.mockImplementation(async (query:{where:{truncated?:boolean}}) => query.where.truncated ? [{id:"p",sourceId:"s",externalUrl,score:1,createdAt:now,refetchAttempts:0}] : []);
+  mocks.hints.mockResolvedValue([]);
+  mocks.posts.mockResolvedValue([{id:"p",sourceId:"s",externalUrl,score:1,createdAt:now,refetchAttempts:0}]);
   for(let i=0;i<2;i++) expect((await buildExtensionConfig(now)).groups[0].refetchUrls).toEqual([externalUrl]);
   expect(mocks.updatePosts).not.toHaveBeenCalled();
 });

@@ -513,6 +513,10 @@ export async function collectSystemOverview(options: { fresh?: boolean } = {}) {
   const workerPerfAge = workerPerf ? ageMs(workerPerf.at, now) : null;
   const workerDbP95 = workerPerf?.timings.db_query?.p95 ?? null;
   const webDbP95 = webPerf.timings.db_query?.p95 ?? null;
+  const workerDbP99 = workerPerf?.timings.db_query?.p99 ?? null;
+  const webDbP99 = webPerf.timings.db_query?.p99 ?? null;
+  const workerLoop = workerPerf?.eventLoop ?? null;
+  const webLoop = webPerf.eventLoop;
   const dbP95 = Math.max(workerDbP95 ?? 0, webDbP95 ?? 0);
   const perfLevel: Level = !dbP95 ? "off" : dbP95 > 2_000 ? "bad" : dbP95 > 750 ? "warn" : "ok";
   const otherChecks: Check[] = [
@@ -535,10 +539,14 @@ export async function collectSystemOverview(options: { fresh?: boolean } = {}) {
       key: "runtime-performance",
       label: "ประสิทธิภาพ runtime",
       level: perfLevel,
-      value: dbP95 ? `DB p95 ${dbP95} ms · SSE เปิด ${webPerf.counters.sse_active}` : "ยังไม่มีตัวอย่างเพียงพอ",
+      value: dbP95 ? `DB p95 ${dbP95} ms · loop max ${webLoop.maxMs} ms · SSE เปิด ${webPerf.counters.sse_active}` : "ยังไม่มีตัวอย่างเพียงพอ",
       detail: [
         workerDbP95 != null ? `worker DB p95 ${workerDbP95} ms` : null,
+        workerDbP99 != null ? `worker DB p99 ${workerDbP99} ms` : null,
         webDbP95 != null ? `web DB p95 ${webDbP95} ms` : null,
+        webDbP99 != null ? `web DB p99 ${webDbP99} ms` : null,
+        `web loop p99/max ${webLoop.p99Ms}/${webLoop.maxMs} ms`,
+        workerLoop ? `worker loop p99/max ${workerLoop.p99Ms}/${workerLoop.maxMs} ms` : null,
         workerPerf ? `worker active/idle ${workerPerf.counters.worker_active_polls}/${workerPerf.counters.worker_idle_polls}` : null,
         workerPerf ? `worker RSS ${formatBytes(workerPerf.memoryRss)}` : null,
         workerPerfAge != null ? `snapshot ${thaiAgo(workerPerfAge)}` : null,

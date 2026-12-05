@@ -9,7 +9,6 @@ import { corsPreflight, json, withCors } from "@/lib/http";
 import { ingestPosts } from "@/lib/ingest";
 import { countCapturedPosts, noteBadExtensionToken } from "@/lib/extension-heartbeat";
 import { recordTiming } from "@/lib/metrics";
-import { after } from "next/server";
 
 export const dynamic = "force-dynamic";
 
@@ -51,10 +50,6 @@ export async function POST(request: Request) {
     if (batchId && (itemIds.some(id => !id) || new Set(itemIds).size !== itemIds.length)) return withCors(json({ error: "รายการต้องมี itemId ไม่ซ้ำ" }, 400));
     // Post and its durable rule-work marker commit before receipt acknowledgment.
     const result = await ingestPosts({ ...data, actor: "extension" }, { deferFinalize: true });
-    if (result.ok && "_finalize" in result && typeof result._finalize === "function") {
-      const finalize = result._finalize;
-      after(async () => { await finalize().catch((error) => console.error("[ingest-finalize]", error)); });
-    }
     if (result.ok) {
       const now = Date.now();
       for (const post of data.posts) {

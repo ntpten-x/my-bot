@@ -71,9 +71,15 @@ export function AiProviderUsage() {
       api<{ providers: ProviderView[] }>("/api/ai-providers")
         .then((data) => setProviders(data.providers))
         .catch(() => setError("โหลดรายการ AI ไม่สำเร็จ"));
-    void load();
-    const timer = window.setInterval(load, 30_000);
-    return () => window.clearInterval(timer);
+    const tick = () => { if (!document.hidden) void load(); };
+    tick();
+    const timer = window.setInterval(tick, 30_000);
+    const visible = () => { if (!document.hidden) void load(); };
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", visible);
+    };
   }, []);
   return (
     <Card className="mt-5">

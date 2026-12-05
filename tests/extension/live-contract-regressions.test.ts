@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { createRequire } from "node:module";
 import { beforeEach, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ ingest: vi.fn() }));
+const mocks = vi.hoisted(() => ({ ingest: vi.fn(), after: vi.fn(async (callback: () => Promise<void>) => { await callback(); }) }));
 vi.mock("../../src/lib/auth", () => ({ requireExtensionToken: async () => true }));
 vi.mock("../../src/lib/ingest", () => ({ ingestPosts: mocks.ingest }));
+vi.mock("next/server", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/server")>()), after: mocks.after }));
 vi.mock("../../src/lib/facebook-accounts", () => ({ facebookWorkAllowed: async () => true }));
 vi.mock("../../src/lib/extension-heartbeat", () => ({ countCapturedPosts: async () => undefined, noteBadExtensionToken: async () => undefined }));
 import { POST } from "../../src/app/api/v1/ingest/route";
@@ -13,6 +14,19 @@ const source = readFileSync("extension/background.js", "utf8");
 const scrape = createRequire(import.meta.url)("../../extension/scrape.js");
 const post = (id: number) => ({ url: `https://www.facebook.com/groups/12345/posts/${id}/`, text: "synthetic post" });
 beforeEach(() => { vi.clearAllMocks(); mocks.ingest.mockImplementation(async ({ posts }) => ({ ok: true, inserted: posts.length })); });
+it("leaves durable post finalization to the worker instead of the web process", async () => {
+  const finalize = vi.fn(async () => undefined);
+  mocks.ingest.mockResolvedValueOnce({ ok: true, inserted: 1, _finalize: finalize });
+  const response = await POST(new Request("https://owner.example/api/v1/ingest", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ sourceUrl: "https://www.facebook.com/groups/12345", posts: [post(1)] }),
+  }));
+  expect(response.status).toBe(200);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(finalize).not.toHaveBeenCalled();
+  expect(mocks.after).not.toHaveBeenCalled();
+});
 it("batches collected posts so every request is accepted by the real ingest validator", async () => {
   const statuses: number[] = [];
   const posts = Array.from({ length: 120 }, (_, i) => post(i + 1));

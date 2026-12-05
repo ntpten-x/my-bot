@@ -4,7 +4,7 @@ import type { AiItem } from "../pipeline/classify-rules";
 import { preferenceScore } from "./preference";
 import { ruleSignals, scoreLead } from "./score";
 import { CROSS_TEXT_DUP_MIN, findNearDuplicate } from "./vector";
-import { captureText, chooseKeeper, mergePermalinks, readUrlList, PREFIX_DUP_MIN } from "../pipeline/capture";
+import { captureMeta, chooseKeeperMeta, mergePermalinks, readUrlList, PREFIX_DUP_MIN } from "../pipeline/capture";
 
 export async function enrichPosts(postIds: string[], classified: AiItem[], settings: AppSettings, options: { embed?: boolean; revisions?: Map<string, number> } = {}) {
   if (!postIds.length) return;
@@ -158,55 +158,77 @@ export async function collapseIdenticalTexts(texts?: string[]) {
 }
 
 const captureSelect = { id: true, sourceId: true, text: true, externalUrl: true, extraUrlsJson: true } as const;
-type Capture = { id: string; sourceId: string; text: string; externalUrl: string; extraUrlsJson: string };
+export type CaptureCollapseRow = { id: string; sourceId: string; text: string; externalUrl: string; extraUrlsJson: string };
+type PreparedCapture = { row: CaptureCollapseRow; capture: ReturnType<typeof captureMeta> };
+export type CaptureCollapsePlan = {
+  linked: number;
+  groups: Array<{ keeperId: string; extraUrlsJson: string; absorbedIds: string[] }>;
+};
 
-async function collapseCaptureRows(rows: Capture[]) {
-  const groups = new Map<string, Capture[]>();
+export function planCaptureCollapse(rows: CaptureCollapseRow[]): CaptureCollapsePlan {
+  const groups = new Map<string, PreparedCapture[]>();
   for (const post of rows) {
-    const text = captureText(post.text);
+    const capture = captureMeta(post.text);
+    const text = capture.text;
     if (text.length < PREFIX_DUP_MIN) continue;
     const key = `${post.sourceId}:${text.slice(0, PREFIX_DUP_MIN)}`;
     const list = groups.get(key) ?? [];
-    list.push(post);
+    list.push({ row: post, capture });
     groups.set(key, list);
   }
   let linked = 0;
+  const plan: CaptureCollapsePlan = { linked: 0, groups: [] };
   for (const list of groups.values()) {
     if (list.length < 2) continue;
-    const pending = new Set(list.map((post) => post.id));
+    const pending = new Set(list.map((post) => post.row.id));
     const ranked = [...list].sort(
-      (left, right) => captureText(right.text).length - captureText(left.text).length || left.id.localeCompare(right.id),
+      (left, right) => right.capture.text.length - left.capture.text.length || left.row.id.localeCompare(right.row.id),
     );
     for (const keeper of ranked) {
-      if (!pending.has(keeper.id)) continue;
-      const absorbed: typeof list = [];
+      if (!pending.has(keeper.row.id)) continue;
+      const absorbed: PreparedCapture[] = [];
       for (const other of ranked) {
-        if (other.id === keeper.id || !pending.has(other.id)) continue;
-        if (chooseKeeper(keeper.text, other.text) !== "left") continue;
+        if (other.row.id === keeper.row.id || !pending.has(other.row.id)) continue;
+        if (chooseKeeperMeta(keeper.capture, other.capture) !== "left") continue;
         absorbed.push(other);
       }
       if (!absorbed.length) continue;
-      const extras = mergePermalinks(keeper.externalUrl, [
-        readUrlList(keeper.extraUrlsJson),
-        absorbed.flatMap((post) => [post.externalUrl, ...readUrlList(post.extraUrlsJson)]),
+      const extras = mergePermalinks(keeper.row.externalUrl, [
+        readUrlList(keeper.row.extraUrlsJson),
+        absorbed.flatMap((post) => [post.row.externalUrl, ...readUrlList(post.row.extraUrlsJson)]),
       ]);
-      await prisma.post.update({
-        where: { id: keeper.id },
-        data: { extraUrlsJson: JSON.stringify(extras), duplicateOfId: null },
+      plan.groups.push({
+        keeperId: keeper.row.id,
+        extraUrlsJson: JSON.stringify(extras),
+        absorbedIds: absorbed.map((post) => post.row.id),
       });
       for (const post of absorbed) {
-        pending.delete(post.id);
-        await prisma.post.update({ where: { id: post.id }, data: { duplicateOfId: keeper.id } });
+        pending.delete(post.row.id);
         linked += 1;
       }
     }
   }
-  return linked;
+  plan.linked = linked;
+  return plan;
+}
+
+async function collapseCaptureRows(rows: CaptureCollapseRow[]) {
+  const plan = planCaptureCollapse(rows);
+  for (const group of plan.groups) {
+    await prisma.post.update({
+      where: { id: group.keeperId },
+      data: { extraUrlsJson: group.extraUrlsJson, duplicateOfId: null },
+    });
+    for (const id of group.absorbedIds) {
+      await prisma.post.update({ where: { id }, data: { duplicateOfId: group.keeperId } });
+    }
+  }
+  return plan.linked;
 }
 
 /** Full repair for manual maintenance. Normal ingestion uses the bounded batch helper below. */
 export async function collapseTruncatedCaptures(sourceId?: string) {
-  const rows: Capture[] = [];
+  const rows: CaptureCollapseRow[] = [];
   let cursor: string | undefined;
   for (;;) {
     const posts = await prisma.post.findMany({
@@ -227,7 +249,7 @@ export async function collapseTruncatedCaptures(sourceId?: string) {
  */
 export async function collapseTruncatedCapturesForPosts(
   postIds: string[],
-  options: { windowHours?: number; candidateLimit?: number } = {},
+  options: { windowHours?: number } = {},
 ) {
   const ids = [...new Set(postIds.filter(Boolean))];
   if (!ids.length) return 0;
@@ -239,7 +261,8 @@ export async function collapseTruncatedCapturesForPosts(
   const sourceIds = [...new Set(roots.map((post) => post.sourceId))];
   const times = roots.map((post) => post.createdAt.getTime());
   const windowMs = Math.max(1, options.windowHours ?? 24) * 3_600_000;
-  const candidateLimit = Math.max(roots.length, Math.min(5_000, options.candidateLimit ?? 2_000));
+  // The time window and root sources are the correctness bounds. A row-count cap
+  // could silently omit a valid capture on a busy day.
   const candidates = await prisma.post.findMany({
     where: {
       duplicateOfId: null,
@@ -248,7 +271,6 @@ export async function collapseTruncatedCapturesForPosts(
     },
     select: captureSelect,
     orderBy: { createdAt: "desc" },
-    take: candidateLimit,
   });
   const byId = new Map(candidates.map((post) => [post.id, post]));
   for (const post of roots) byId.set(post.id, post);

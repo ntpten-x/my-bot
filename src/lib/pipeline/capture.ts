@@ -16,21 +16,37 @@ export function captureText(text: string) {
   return normalizeText(stripTruncationMarkers(text));
 }
 
-export function chooseKeeper(leftText: string, rightText: string): "left" | "right" | null {
-  const left = captureText(leftText);
-  const right = captureText(rightText);
-  if (!left || !right) return null;
-  if (left === right) {
-    if (left.length < PREFIX_DUP_MIN) return null;
-    const leftMarked = hasTruncationMarker(leftText);
-    const rightMarked = hasTruncationMarker(rightText);
-    if (leftMarked && !rightMarked) return "right";
-    if (rightMarked && !leftMarked) return "left";
-    return leftText.length >= rightText.length ? "left" : "right";
+export type CaptureMeta = {
+  text: string;
+  marked: boolean;
+  rawLength: number;
+};
+
+export function captureMeta(text: string): CaptureMeta {
+  return {
+    text: captureText(text),
+    marked: hasTruncationMarker(text),
+    rawLength: text.length,
+  };
+}
+
+export function chooseKeeperMeta(left: CaptureMeta, right: CaptureMeta): "left" | "right" | null {
+  const leftText = left.text;
+  const rightText = right.text;
+  if (!leftText || !rightText) return null;
+  if (leftText === rightText) {
+    if (leftText.length < PREFIX_DUP_MIN) return null;
+    if (left.marked && !right.marked) return "right";
+    if (right.marked && !left.marked) return "left";
+    return left.rawLength >= right.rawLength ? "left" : "right";
   }
-  if (right.startsWith(left) && left.length >= PREFIX_DUP_MIN && right.length > left.length) return "right";
-  if (left.startsWith(right) && right.length >= PREFIX_DUP_MIN && left.length > right.length) return "left";
+  if (rightText.startsWith(leftText) && leftText.length >= PREFIX_DUP_MIN && rightText.length > leftText.length) return "right";
+  if (leftText.startsWith(rightText) && rightText.length >= PREFIX_DUP_MIN && leftText.length > rightText.length) return "left";
   return null;
+}
+
+export function chooseKeeper(leftText: string, rightText: string): "left" | "right" | null {
+  return chooseKeeperMeta(captureMeta(leftText), captureMeta(rightText));
 }
 
 export function sameSourceCapture(

@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { EXPECTED_EXTENSION_VERSION } from "./extension-heartbeat";
 import { getSettings } from "./settings";
@@ -101,23 +102,23 @@ async function loadHintsForDue(sourceIds: string[], since: Date, now: Date) {
   const hints = new Map<string, { keys: string[]; lastSeenAt: string | null; refetch: string[] }>();
   if (!sourceIds.length) return hints;
 
-  const rows: HintPostRow[] = [];
-  let cursor = 0;
-  // Bound rows and concurrent queries; a busy source cannot consume other sources' hints.
-  await Promise.all(Array.from({ length: Math.min(4, sourceIds.length) }, async () => {
-    while (cursor < sourceIds.length) {
-      const id = sourceIds[cursor++];
-      rows.push(...await prisma.post.findMany({
-        where: {
-          sourceId: id,
-          OR: [{ postedAt: { gte: since } }, { postedAt: null, createdAt: { gte: since } }],
-        },
-        orderBy: [{ postedAt: "desc" }, { createdAt: "desc" }],
-        take: 300,
-        select: { sourceId: true, externalUrl: true, postedAt: true, createdAt: true, text: true },
-      }));
-    }
-  }));
+  // Keep each source's 300-row limit and order while paying for one DB round trip.
+  // LATERAL applies LIMIT inside each source, so a busy group cannot crowd out others.
+  const sinceUtc = since.toISOString();
+  const rows = await prisma.$queryRaw<HintPostRow[]>(Prisma.sql`
+    SELECT post."sourceId", post."externalUrl", post."postedAt", post."createdAt", post."text"
+    FROM unnest(ARRAY[${Prisma.join(sourceIds)}]::text[]) WITH ORDINALITY AS due("sourceId", ordinal)
+    CROSS JOIN LATERAL (
+      SELECT p."sourceId", p."externalUrl", p."postedAt", p."createdAt", p."text"
+      FROM "Post" p
+      WHERE p."sourceId" = due."sourceId"
+        AND (p."postedAt" >= ${sinceUtc}::timestamp
+          OR (p."postedAt" IS NULL AND p."createdAt" >= ${sinceUtc}::timestamp))
+      ORDER BY p."postedAt" DESC, p."createdAt" DESC
+      LIMIT 300
+    ) post
+    ORDER BY due.ordinal, post."postedAt" DESC, post."createdAt" DESC
+  `);
   const known = buildKnownHints(sourceIds, rows);
 
   const pool = await prisma.post.findMany({
