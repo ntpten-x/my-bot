@@ -6,6 +6,9 @@ const nextConfig = (phase: string): NextConfig => ({
   distDir: phase === PHASE_DEVELOPMENT_SERVER ? ".next-dev" : ".next",
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
+  redirects: async () => [
+    { source: "/getting-started", destination: "/overview", permanent: true },
+  ],
   serverExternalPackages: ["@prisma/client", "bcryptjs", "rss-parser", "cheerio", "nodemailer", "tesseract.js"],
   webpack: (config, { dev }) => {
     if (dev) {

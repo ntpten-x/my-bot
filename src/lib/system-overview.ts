@@ -49,6 +49,7 @@ export type AccountRow = {
 export type ScrapeRow = {
   id: string;
   name: string;
+  level: Level;
   kind: "group" | "marketplace";
   enabled: boolean;
   priority: "high" | "normal" | "low";
@@ -115,9 +116,6 @@ function parseJson<T>(value: string | undefined, fallback: T): T {
 export async function collectSystemOverview(options: { fresh?: boolean } = {}) {
   void options;
   const now = Date.now();
-  const settings = await getSettings();
-  const secrets = secretsOf(settings);
-  const clean = (text: string) => scrubSecrets(text, secrets);
   const todayStart = bangkokStart(0);
   const since24h = new Date(now - DAY_MS);
 
@@ -147,8 +145,13 @@ export async function collectSystemOverview(options: { fresh?: boolean } = {}) {
       facebook: { loggedIn: null as boolean | null, accountCount: 0, loggedInCount: 0, accounts: [] as AccountRow[] },
       extension: { expectedVersion: EXPECTED_EXTENSION_VERSION, installs: [] as InstallRow[], openTabs: [] as { title: string; url: string }[] },
       scrape: [] as ScrapeRow[],
+      activity: null as { postsToday: number; leadsToday: number } | null,
     };
   }
+
+  const settings = await getSettings();
+  const secrets = secretsOf(settings);
+  const clean = (text: string) => scrubSecrets(text, secrets);
 
   const keys = [
     "worker_last_tick",
@@ -186,6 +189,8 @@ export async function collectSystemOverview(options: { fresh?: boolean } = {}) {
         include: { source: { select: { name: true } } },
       }),
     ]);
+  // Classification aggregates are independent of the heartbeat and coverage checks below.
+  const classificationPromise = classificationStats(now).catch(() => []);
 
   // ---------- Facebook accounts ----------
   // Only heartbeats from the last ~3 minutes count as "live". Older installs (warn ≤30 min)
@@ -402,10 +407,24 @@ export async function collectSystemOverview(options: { fresh?: boolean } = {}) {
 
   // ---------- Per-source scrape stats ----------
   const coverage = await coverageBySource(facebookSources.filter((source) => source.enabled), new Date(now));
+  const scrapeLevels = new Map(facebookSources.map((source) => {
+    const interval = source.currentIntervalMinutes || source.intervalMinutes;
+    const overdueMs = source.nextRunAt ? now - source.nextRunAt.getTime() : 0;
+    const coverageLevel = coverage.get(source.id)?.level;
+    const level: Level = !source.enabled
+      ? "off"
+      : coverageLevel === "bad"
+        ? "bad"
+        : source.lastRunStop === "error" || overdueMs > Math.max(15, interval * 2) * 60_000 || coverageLevel === "warn"
+          ? "warn"
+          : "ok";
+    return [source.id, level] as const;
+  }));
   const scrapeRows: ScrapeRow[] = facebookSources.map((source) => ({
     coverage: coverage.get(source.id) ?? null,
     id: source.id,
     name: source.name,
+    level: scrapeLevels.get(source.id) ?? "off",
     kind: source.type === "facebook_marketplace" ? "marketplace" : "group",
     enabled: source.enabled,
     priority: normalizePriority(source.priority),
@@ -424,13 +443,7 @@ export async function collectSystemOverview(options: { fresh?: boolean } = {}) {
         const interval = source.currentIntervalMinutes || source.intervalMinutes;
         const overdueMs = source.nextRunAt ? now - source.nextRunAt.getTime() : 0;
         const cov = coverage.get(source.id);
-        const level: Level = !source.enabled
-          ? "off"
-          : cov?.level === "bad"
-            ? "bad"
-            : source.lastRunStop === "error" || overdueMs > Math.max(15, interval * 2) * 60_000 || cov?.level === "warn"
-              ? "warn"
-              : "ok";
+        const level = scrapeLevels.get(source.id) ?? "off";
         const next = !source.enabled
           ? "ปิดอยู่"
           : !source.nextRunAt || overdueMs >= 0
@@ -446,6 +459,18 @@ export async function collectSystemOverview(options: { fresh?: boolean } = {}) {
         };
       })
     : [{ key: "scrape-none", label: "แหล่งที่ส่วนขยายอ่าน", level: "off" as Level, value: "ยังไม่ได้เพิ่มกลุ่มหรือ Marketplace" }];
+  const hiddenScrapeLevels = facebookSources.slice(20).map((source) => scrapeLevels.get(source.id) ?? "off");
+  if (hiddenScrapeLevels.length) {
+    const hiddenCounts = { ok: 0, warn: 0, bad: 0, off: 0 } as Record<Level, number>;
+    for (const level of hiddenScrapeLevels) hiddenCounts[level] += 1;
+    scrapeChecks.push({
+      key: "scrape-more",
+      label: `แหล่งข้อมูลที่เหลือ ${hiddenScrapeLevels.length} แหล่ง`,
+      level: worstLevel(hiddenScrapeLevels),
+      value: `ปกติ ${hiddenCounts.ok} · ควรดู ${hiddenCounts.warn} · มีปัญหา ${hiddenCounts.bad} · ปิด ${hiddenCounts.off}`,
+      hint: hiddenCounts.bad || hiddenCounts.warn ? "เปิดหน้าแหล่งข้อมูลเพื่อดูสถานะของแต่ละแหล่ง" : undefined,
+    });
+  }
 
   // ---------- Others ----------
   const workerTick = map.worker_last_tick ?? null;
@@ -598,7 +623,7 @@ export async function collectSystemOverview(options: { fresh?: boolean } = {}) {
     boardChecks.push({ key: "watch_leader", label: "เครื่องที่รันงานเบื้องหลัง", level: "ok", value: map.worker_leader.split(":")[0], detail: "local และ Render ใช้ฐานข้อมูลเดียวกัน — รันคิว/แจ้งเตือนเพียงเครื่องเดียวเพื่อไม่ให้ซ้ำ" });
   }
 
-  const cls = await classificationStats(now).catch(() => []);
+  const cls = await classificationPromise;
   const short = (name: string) => name.replace(/^กลุ่ม\s*/, "").slice(0, 24);
   const withReview = cls.filter((row) => row.accuracy !== null);
   const corrected = cls.reduce((sum, row) => sum + row.corrected, 0);
@@ -631,9 +656,10 @@ export async function collectSystemOverview(options: { fresh?: boolean } = {}) {
 
     section("system", "ระบบอื่น ๆ", otherChecks),
   ];
-  const all = sections.flatMap((item) => item.checks);
+  const all = sections.flatMap((item) => item.checks).filter((check) => check.key !== "scrape-more");
   const counts = { ok: 0, warn: 0, bad: 0, off: 0 } as Record<Level, number>;
   for (const check of all) counts[check.level] += 1;
+  for (const level of hiddenScrapeLevels) counts[level] += 1;
 
   return {
     generatedAt: new Date(now).toISOString(),
@@ -643,6 +669,7 @@ export async function collectSystemOverview(options: { fresh?: boolean } = {}) {
     facebook: { loggedIn: facebookLoggedIn, accountCount: accountRows.length, loggedInCount: loggedInIds.size, accounts: accountRows },
     extension: { expectedVersion: EXPECTED_EXTENSION_VERSION, installs: installRows, openTabs: openTabs.slice(0, 20) },
     scrape: scrapeRows,
+    activity: { postsToday, leadsToday },
   };
 }
 
