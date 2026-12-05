@@ -22,27 +22,44 @@ export function LevelDot({ level, className }: { level: Level; className?: strin
   return <span aria-label={LEVEL_STYLE[level].label} className={cn("inline-block h-2.5 w-2.5 shrink-0 rounded-full", LEVEL_STYLE[level].dot, className)} />;
 }
 
-// Polls /api/system/overview every 15 seconds while the page is visible.
-export function useSystemOverview(intervalMs = 15000) {
+// Match the server's 30-second cache; a manual fresh check waits for an active poll.
+export function useSystemOverview(intervalMs = 30000) {
   const [data, setData] = useState<SystemOverview | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const busy = useRef(false);
+  const inFlight = useRef<Promise<void> | null>(null);
+  const queuedFresh = useRef<Promise<void> | null>(null);
 
-  const load = useCallback(async (fresh = false) => {
-    if (busy.current) return;
-    busy.current = true;
-    setLoading(true);
-    try {
-      const next = await api<SystemOverview>(`/api/system/overview${fresh ? "?fresh=1" : ""}`);
-      setData(next);
-      setError("");
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "โหลดภาพรวมระบบไม่สำเร็จ");
-    } finally {
-      busy.current = false;
-      setLoading(false);
+  const load = useCallback((fresh = false): Promise<void> => {
+    if (inFlight.current) {
+      if (!fresh) return inFlight.current;
+      if (!queuedFresh.current) {
+        queuedFresh.current = inFlight.current.then(() => {
+          queuedFresh.current = null;
+          return load(true);
+        });
+      }
+      return queuedFresh.current;
     }
+    setLoading(true);
+    const request = (async () => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 60_000);
+      try {
+        const next = await api<SystemOverview>(`/api/system/overview${fresh ? "?fresh=1" : ""}`, { signal: controller.signal });
+        setData(next);
+        setError("");
+      } catch (err) {
+        setError(err instanceof ApiError ? err.message : controller.signal.aborted
+          ? "ตรวจระบบหมดเวลา กรุณาลองใหม่" : "โหลดภาพรวมระบบไม่สำเร็จ");
+      } finally {
+        clearTimeout(timeout);
+        inFlight.current = null;
+        setLoading(false);
+      }
+    })();
+    inFlight.current = request;
+    return request;
   }, []);
 
   useEffect(() => {

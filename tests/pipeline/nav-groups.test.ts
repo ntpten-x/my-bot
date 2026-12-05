@@ -33,7 +33,6 @@ it("NAV_GROUPS lists every shell href exactly once", () => {
     "/categories",
     "/dashboard",
     "/feed",
-    "/getting-started",
     "/groups",
     "/guide",
     "/learn",
@@ -48,7 +47,7 @@ it("NAV_GROUPS lists every shell href exactly once", () => {
     "/templates",
   ].sort());
   const startHrefs = NAV_GROUPS.find((g) => g.id === "start")!.items.map((i) => i.href);
-  expect(startHrefs).toEqual(["/overview", "/getting-started"]);
+  expect(startHrefs).toEqual(["/overview"]);
   expect(NAV_GROUPS.find((g) => g.id === "system")!.items.slice(0, 2).map((i) => i.href)).toEqual(["/admin/users", "/admin/roles"]);
   expect(NAV_GROUPS.find((g) => g.id === "reports")!.items.map((i) => i.href)).toEqual(["/dashboard", "/summaries"]);
 });
